@@ -25,4 +25,5 @@ Thumbs.db
 *.local
 .env
 npm-cache/
+*.tsbuildinfo
 .worktrees/
