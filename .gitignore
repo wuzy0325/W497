@@ -1,0 +1,28 @@
+# Go 构建产物
+*.exe
+*.test
+*.out
+bin/
+build/bin/
+build/windows/installer/
+dist/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Node
+node_modules/
+apps/desktop-wails/frontend/dist/
+apps/desktop-wails/frontend/wailsjs/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# 本地缓存
+*.log
+*.local
+.env
+npm-cache/
