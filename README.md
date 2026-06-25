@@ -24,9 +24,11 @@ apps/desktop-wails/
 ├── core/                    # 领域核心层
 │   ├── units/               #   强类型值对象 (Velocity/Pressure/...)
 │   ├── physics/             #   物理计算 (AirDensity / 伯努利)
-│   └── pid/                 #   位置式 PID 控制器
-├── ports/                   # 出站端口接口 (IDevice/IEventBus/IRepo/...)
-├── application/             # 用例编排层（占位，下一计划补全）
+│   ├── pid/                 #   位置式 PID 控制器
+│   └── test/                #   测试任务/点位/采样领域模型
+├── ports/                   # 出站端口接口 (IDevice/IEventBus/IRepo/IReportExporter/...)
+├── application/             # 用例编排层
+│   └── testtask/            #   自动测试任务编排、快照、PIDLoop、Runner
 ├── adapters/                # 适配器层
 │   ├── inbound/             # 入站适配器（面向 UI）
 │   │   ├── wails/           # Wails v3 桥接层（App 容器 + Services）
@@ -35,15 +37,16 @@ apps/desktop-wails/
 │       ├── device/          # 设备驱动 (BaseDevice + Mock + Factory + Manager)
 │       │   └── mock/        # 设备模拟器
 │       ├── persistence/     # SQLite 持久化
-│       └── eventbus/        # 进程内事件总线
+│       ├── eventbus/        # 进程内事件总线
+│       └── report/          # Excel 报表导出
 ├── shared/                  # 横切基础设施 (AppError / Logger)
 ├── frontend/                # React 前端
 │   └── src/
 │       ├── app/             # 路由 / AppShell / ThemeProvider
 │       ├── features/        # 按功能切分的 7 个页面
 │       ├── shared/          # MetricCard / PlaceholderPage
-│       ├── services/        # WebSocket 客户端
-│       ├── stores/          # Zustand: theme/metric/device store
+│       ├── services/        # WebSocket 客户端 / 测试任务 API
+│       ├── stores/          # Zustand: theme/metric/device/task store
 │       └── test/            # 测试初始化
 └── docs/                    # 项目根下的 docs/ 目录
     ├── requirements/SRS-v2.md
@@ -121,10 +124,11 @@ npm run build
 | ✅ 领域核心 (units/physics/pid) | 39 个测试通过 |
 | ✅ 端口层接口 | 5 个接口定义 |
 | ✅ 共享基础设施 (AppError/Logger/EventBus) | 10 个测试通过 |
-| ✅ 设备抽象层 (Base/Mock/Factory/Manager) | 7 个测试通过 |
-| ✅ SQLite 持久化骨架 | 2 个测试通过 |
-| ✅ Wails v3 应用壳 (App/Services/WS Hub) | 编译通过 |
-| ✅ 前端脚手架 (React+AntD+路由+主题+WS客户端) | typecheck + build + 2 测试通过 |
-| ⬜ 业务用例 (测试编排 / PID 闭环 / 报表) | 下一计划 |
+| ✅ 设备抽象层 (Base/Mock/Factory/Manager) | Mock 设备共享物理状态 |
+| ✅ SQLite 持久化闭环 | task/point_result/sample_raw/event_log 仓储 |
+| ✅ Wails v3 应用壳 (App/Services/WS Hub) | TestService 已接入测试编排 |
+| ✅ 前端脚手架 (React+AntD+路由+主题+WS客户端) | Dashboard 已接入 Mock 测试启动/停止 |
+| ✅ 业务用例 (测试编排 / PID 闭环) | application/testtask Runner + PIDLoop |
+| ✅ 报表导出 | 基础 Excel 三 Sheet 导出 |
 | ⬜ 设备真实驱动 (Serial/Modbus/TCP) | 下一计划 |
 | ⬜ 前端完整 UI (PID调试/布点/运动控制/历史记录) | 下一计划 |

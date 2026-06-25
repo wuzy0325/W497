@@ -82,8 +82,7 @@ W497/
 │   ├── core/                    # 领域层（domain）
 │   │   ├── physics/             # ρ、v_calc、伯努利等纯函数
 │   │   ├── pid/                 # PID 算法
-│   │   ├── test/                # 测试任务聚合根、点位实体、值对象（待实现）
-│   │   └── orchestrator/        # 测试编排状态机（待实现）
+│   │   ├── test/                # 测试任务、点位、采样、结果统计领域模型
 │   │
 │   ├── ports/                   # 出站端口接口（interface only）
 │   │   ├── device.go           # IDevice / IDeviceFactory
@@ -93,7 +92,7 @@ W497/
 │   │   └── logger.go           # ILogger
 │   │
 │   ├── application/             # 应用层（用例编排）
-│   │   └── doc.go              # 占位（待下一计划实现）
+│   │   └── testtask/            # 自动测试 Runner / Snapshot / PIDLoop / UseCase
 │   │
 │   ├── adapters/                # 适配器层
 │   │   ├── inbound/             # 入站适配器（面向 UI）
@@ -104,7 +103,7 @@ W497/
 │   │       │   └── mock/        # 设备模拟器（5 种设备物理仿真）
 │   │       ├── persistence/     # SQLite 实现 IRepository
 │   │       ├── eventbus/        # 进程内事件总线实现
-│   │       └── report/          # excelize 实现 IReportExporter（待实现）
+│   │       └── report/          # excelize 实现 IReportExporter
 │   │
 │   └── shared/                  # 项目内共享工具
 │       ├── errors/              # 统一 AppError 类型
