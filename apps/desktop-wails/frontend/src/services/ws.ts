@@ -6,6 +6,7 @@
 //   - 心跳超时 / 自动重连（指数退避，封顶 5s）
 import { useMetricStore } from '@/stores/metricStore'
 import { useDeviceStore, type DeviceStatus } from '@/stores/deviceStore'
+import { useTaskStore, type TaskProgress } from '@/stores/taskStore'
 
 /** WS 消息信封 */
 interface WSEnvelope {
@@ -104,6 +105,10 @@ function route(env: WSEnvelope): void {
           status: d.status as DeviceStatus
         })
       }
+      break
+    }
+    case 'task.progress': {
+      useTaskStore.getState().updateProgress(env.data as TaskProgress)
       break
     }
     default:

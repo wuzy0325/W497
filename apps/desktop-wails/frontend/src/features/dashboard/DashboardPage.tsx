@@ -1,17 +1,60 @@
-// W497 主仪表盘页面
-//
-// 按 UI-Design-v1 §3 的 6 分区布局占位；
-// 实际控制按钮、PID 调试面板等将在下一计划「业务用例」补全。
-import { Card, Col, Row, Typography } from 'antd'
+import { useState } from 'react'
+import { Button, Card, Col, Progress, Row, Space, Typography, message } from 'antd'
 import { MetricCard } from '@/shared/MetricCard'
 import { useMetricStore } from '@/stores/metricStore'
+import { useTaskStore } from '@/stores/taskStore'
+import { startTask, stopTask, type StartTaskRequest } from '@/services/testService'
+
+const defaultRequest: StartTaskRequest = {
+  name: 'Mock 自动测试',
+  operator: 'operator',
+  dutSn: 'DUT-MOCK-001',
+  targetVelocity: 5,
+  points: [0, 15, 30, 45, 60],
+  stableEps: 0.05,
+  stableKeepS: 3,
+  stableTimeoutS: 30,
+  sampleWindowS: 10,
+  passThreshold: 0.1,
+  radiusM: 0.3,
+  pidKp: 3,
+  pidKi: 0.5,
+  pidKd: 0.1
+}
 
 export function DashboardPage() {
   const m = useMetricStore()
+  const { progress, running } = useTaskStore()
+  const [lastStarted, setLastStarted] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  async function handleStart() {
+    setBusy(true)
+    try {
+      const resp = await startTask(defaultRequest)
+      setLastStarted(`${resp.code} / ${resp.taskId}`)
+      message.success('Mock 测试已启动')
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '启动测试失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleStop() {
+    setBusy(true)
+    try {
+      await stopTask()
+      message.success('已发送停止指令')
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '停止测试失败')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <Row gutter={[12, 12]}>
-      {/* [A] 环境监测区 */}
       <Col span={6}>
         <Card title="环境监测" size="small">
           <Row gutter={[8, 8]}>
@@ -28,12 +71,11 @@ export function DashboardPage() {
         </Card>
       </Col>
 
-      {/* [B] 实时速度核心区 */}
       <Col span={12}>
         <Card title="实时速度核心区" size="small">
           <Row gutter={12}>
             <Col span={8}>
-              <MetricCard label="v_target" value={m.vTarget} unit="m/s" fontSize={48} />
+              <MetricCard label="v_target" value={progress?.targetVelocity ?? m.vTarget} unit="m/s" fontSize={48} />
             </Col>
             <Col span={8}>
               <MetricCard label="v_calc" value={m.vCalc} unit="m/s" fontSize={48} tone="success" />
@@ -43,12 +85,11 @@ export function DashboardPage() {
             </Col>
           </Row>
           <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
-            （实时曲线图占位：将在下一计划接入 ECharts）
+            （实时曲线图占位：将在后续接入 ECharts）
           </Typography.Paragraph>
         </Card>
       </Col>
 
-      {/* [C] 差压与位移区 */}
       <Col span={6}>
         <Card title="差压与位移" size="small">
           <Row gutter={[8, 8]}>
@@ -62,9 +103,8 @@ export function DashboardPage() {
         </Card>
       </Col>
 
-      {/* [D] 变频器/PID */}
       <Col span={12}>
-        <Card title="变频器 / PID（占位）" size="small">
+        <Card title="变频器 / PID" size="small">
           <Row gutter={12}>
             <Col span={8}>
               <MetricCard label="频率" value={m.freq} unit="Hz" fontSize={28} />
@@ -79,21 +119,31 @@ export function DashboardPage() {
         </Card>
       </Col>
 
-      {/* [E] 运动控制摘要 */}
       <Col span={12}>
-        <Card title="运动控制摘要（占位）" size="small">
+        <Card title="运动控制摘要" size="small">
           <Typography.Paragraph type="secondary">
-            jog/绝对定位按钮 与 软件急停 将在下一计划接入 DeviceService.MoveTo / EmergencyStop。
+            当前点位角度：{progress?.currentAngle ?? 0}°，阶段：{progress?.stage ?? '未开始'}
           </Typography.Paragraph>
         </Card>
       </Col>
 
-      {/* [F] 自动测试控制区 */}
       <Col span={24}>
-        <Card title="自动测试控制（占位）" size="small">
-          <Typography.Paragraph type="secondary">
-            任务信息表单 + 点位表 + 开始/暂停/继续/停止/急停 将在「业务用例」计划补全。
-          </Typography.Paragraph>
+        <Card title="自动测试控制" size="small">
+          <Space direction="vertical" style={{ width: '100%' }} size="middle">
+            <Space>
+              <Button type="primary" loading={busy} disabled={running} onClick={handleStart}>
+                启动 Mock 测试
+              </Button>
+              <Button danger loading={busy} disabled={!running} onClick={handleStop}>
+                停止测试
+              </Button>
+            </Space>
+            {lastStarted && <Typography.Text>已启动任务：{lastStarted}</Typography.Text>}
+            <Progress percent={Math.round(progress?.percent ?? 0)} status={running ? 'active' : 'normal'} />
+            <Typography.Text type="secondary">
+              状态：{progress?.status ?? 'idle'}，消息：{progress?.message ?? '等待启动'}
+            </Typography.Text>
+          </Space>
         </Card>
       </Col>
     </Row>
