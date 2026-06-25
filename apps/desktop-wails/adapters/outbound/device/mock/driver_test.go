@@ -11,7 +11,7 @@ import (
 
 // 写入 50Hz 后多次读取，频率应一阶滞后逼近 50。
 func TestMockInverter_FrequencyApproachesTarget(t *testing.T) {
-	d := New(ports.DeviceTypeInverter)
+	d := New(ports.DeviceTypeInverter, nil)
 	require.NoError(t, d.WriteOnce(context.Background(), ports.Command{
 		Name: "set_freq", Params: map[string]float64{"value": 50},
 	}))
@@ -26,7 +26,7 @@ func TestMockInverter_FrequencyApproachesTarget(t *testing.T) {
 
 // 写入角度 90° 后应一阶滞后逼近。
 func TestMockMotion_AngleApproachesTarget(t *testing.T) {
-	d := New(ports.DeviceTypeMotion)
+	d := New(ports.DeviceTypeMotion, nil)
 	require.NoError(t, d.WriteOnce(context.Background(), ports.Command{
 		Name: "move_to", Params: map[string]float64{"angle": 90},
 	}))
@@ -39,7 +39,7 @@ func TestMockMotion_AngleApproachesTarget(t *testing.T) {
 
 // 环境传感器读数应在合理区间。
 func TestMockEnvSensor_ReadingInRange(t *testing.T) {
-	d := New(ports.DeviceTypeEnvSensor)
+	d := New(ports.DeviceTypeEnvSensor, nil)
 	r, err := d.ReadOnce(context.Background())
 	require.NoError(t, err)
 	require.InDelta(t, 101375, r.Fields["pressure"], 100)

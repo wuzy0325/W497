@@ -24,6 +24,29 @@ func TestFactory_CreateMock(t *testing.T) {
 	require.Equal(t, ports.DeviceTypeInverter, dev.Type())
 }
 
+func TestFactoryMockDevicesSharePhysicalState(t *testing.T) {
+	ctx := context.Background()
+	f := NewFactory(nil)
+
+	inverter, err := f.Create(ports.DeviceConfig{ID: "inv-1", Type: ports.DeviceTypeInverter, Driver: "mock"})
+	require.NoError(t, err)
+	pressure, err := f.Create(ports.DeviceConfig{ID: "dp-1", Type: ports.DeviceTypePressure, Driver: "mock"})
+	require.NoError(t, err)
+
+	before, err := pressure.Read(ctx)
+	require.NoError(t, err)
+
+	require.NoError(t, inverter.Write(ctx, ports.Command{Name: "set_freq", Params: map[string]float64{"value": 40}}))
+	for i := 0; i < 40; i++ {
+		_, err = inverter.Read(ctx)
+		require.NoError(t, err)
+	}
+
+	after, err := pressure.Read(ctx)
+	require.NoError(t, err)
+	require.Greater(t, after.Fields["delta_p"], before.Fields["delta_p"]+1)
+}
+
 // 验证未知 driver 返回错误。
 func TestFactory_UnknownDriver_ReturnsError(t *testing.T) {
 	f := NewFactory(nil)

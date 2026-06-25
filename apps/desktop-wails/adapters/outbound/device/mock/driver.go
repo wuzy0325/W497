@@ -28,19 +28,31 @@ import (
 
 // Driver 物理仿真驱动。
 type Driver struct {
-	typ ports.DeviceType
-	mu  sync.Mutex
+	typ   ports.DeviceType
+	plant *Plant
+}
 
-	// 内部状态
+// Plant 保存一组 Mock 设备共享的物理状态。
+type Plant struct {
+	mu sync.Mutex
+
 	freq    float64 // 当前变频器频率
 	target  float64 // 目标频率
 	angle   float64 // 当前角度
 	targetA float64 // 目标角度
 }
 
+// NewPlant 构造 Mock 共享物理状态。
+func NewPlant() *Plant {
+	return &Plant{}
+}
+
 // New 构造 MockDriver。
-func New(typ ports.DeviceType) *Driver {
-	return &Driver{typ: typ}
+func New(typ ports.DeviceType, plant *Plant) *Driver {
+	if plant == nil {
+		plant = NewPlant()
+	}
+	return &Driver{typ: typ, plant: plant}
 }
 
 // Connect 物理仿真无需真实连接，立即返回成功。
@@ -51,8 +63,8 @@ func (d *Driver) Disconnect() error { return nil }
 
 // ReadOnce 按设备类型返回模拟读数。
 func (d *Driver) ReadOnce(_ context.Context) (ports.Reading, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
+	d.plant.mu.Lock()
+	defer d.plant.mu.Unlock()
 
 	r := ports.Reading{Timestamp: time.Now(), Fields: map[string]float64{}}
 
@@ -65,26 +77,26 @@ func (d *Driver) ReadOnce(_ context.Context) (ports.Reading, error) {
 
 	case ports.DeviceTypePressure:
 		// 差压 ΔP 与频率²成正比（系数任意取值，仅用于让 v 随 f 变化合理）
-		dp := 0.5 * d.freq * d.freq * 0.01
+		dp := 0.5 * d.plant.freq * d.plant.freq * 0.01
 		r.Fields["delta_p"] = dp * (1 + 0.01*(rand.Float64()-0.5))
 
 	case ports.DeviceTypeInverter:
 		// 一阶滞后逼近 target（α=0.2）
-		d.freq += (d.target - d.freq) * 0.2
-		r.Fields["freq"] = d.freq
-		r.Fields["current"] = d.freq * 0.5
-		r.Fields["output_pct"] = d.freq / 50.0 * 100
-		r.Fields["running"] = boolFloat(d.target > 0)
+		d.plant.freq += (d.plant.target - d.plant.freq) * 0.2
+		r.Fields["freq"] = d.plant.freq
+		r.Fields["current"] = d.plant.freq * 0.5
+		r.Fields["output_pct"] = d.plant.freq / 50.0 * 100
+		r.Fields["running"] = boolFloat(d.plant.target > 0)
 
 	case ports.DeviceTypeMotion:
 		// 角度一阶滞后逼近 targetA（α=0.3）
-		d.angle += (d.targetA - d.angle) * 0.3
-		r.Fields["angle"] = d.angle
-		r.Fields["target"] = d.targetA
+		d.plant.angle += (d.plant.targetA - d.plant.angle) * 0.3
+		r.Fields["angle"] = d.plant.angle
+		r.Fields["target"] = d.plant.targetA
 
 	case ports.DeviceTypeDUT:
 		// 基于共享 freq 计算真值 v_calc，再加 ±2% 偏差
-		dp := 0.5 * d.freq * d.freq * 0.01
+		dp := 0.5 * d.plant.freq * d.plant.freq * 0.01
 		v := 0.0
 		if dp > 0 {
 			v = math.Sqrt(2 * dp / 1.2)
@@ -96,15 +108,15 @@ func (d *Driver) ReadOnce(_ context.Context) (ports.Reading, error) {
 
 // WriteOnce 接收模拟命令。
 func (d *Driver) WriteOnce(_ context.Context, cmd ports.Command) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
+	d.plant.mu.Lock()
+	defer d.plant.mu.Unlock()
 	switch cmd.Name {
 	case "set_freq":
-		d.target = cmd.Params["value"]
+		d.plant.target = cmd.Params["value"]
 	case "move_to":
-		d.targetA = cmd.Params["angle"]
+		d.plant.targetA = cmd.Params["angle"]
 	case "stop":
-		d.target = 0
+		d.plant.target = 0
 	}
 	return nil
 }

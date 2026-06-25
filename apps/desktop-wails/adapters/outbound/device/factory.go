@@ -15,12 +15,13 @@ import (
 //   - "modbus" : Modbus 驱动（待实现）
 //   - "tcp"    : TCP 驱动（待实现）
 type Factory struct {
-	logger ports.ILogger
+	logger    ports.ILogger
+	mockPlant *mock.Plant
 }
 
 // NewFactory 构造工厂。
 func NewFactory(logger ports.ILogger) *Factory {
-	return &Factory{logger: logger}
+	return &Factory{logger: logger, mockPlant: mock.NewPlant()}
 }
 
 // Create 根据配置创建对应 IDevice 实例。
@@ -28,7 +29,7 @@ func NewFactory(logger ports.ILogger) *Factory {
 func (f *Factory) Create(cfg ports.DeviceConfig) (ports.IDevice, error) {
 	switch cfg.Driver {
 	case "mock":
-		return NewBase(cfg, mock.New(cfg.Type), f.logger), nil
+		return NewBase(cfg, mock.New(cfg.Type, f.mockPlant), f.logger), nil
 	default:
 		return nil, fmt.Errorf("不支持的设备驱动: %q (id=%s)", cfg.Driver, cfg.ID)
 	}
