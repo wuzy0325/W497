@@ -25,3 +25,4 @@ Thumbs.db
 *.local
 .env
 npm-cache/
+.worktrees/
