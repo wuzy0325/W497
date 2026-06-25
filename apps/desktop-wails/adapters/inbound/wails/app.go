@@ -16,6 +16,7 @@ import (
 	"w497/desktop-wails/adapters/outbound/device"
 	"w497/desktop-wails/adapters/outbound/eventbus"
 	"w497/desktop-wails/adapters/outbound/persistence"
+	"w497/desktop-wails/application/testtask"
 	"w497/desktop-wails/ports"
 	"w497/desktop-wails/shared/logger"
 )
@@ -31,12 +32,12 @@ import (
 //   - 本结构体不包含任何领域业务逻辑
 //   - 所有 Service 通过构造函数注入依赖
 type App struct {
-	logger    ports.ILogger
-	bus       ports.IEventBus
-	db        *sql.DB
-	devices   *device.Manager
-	factory   ports.IDeviceFactory
-	dbPath    string
+	logger  ports.ILogger
+	bus     ports.IEventBus
+	db      *sql.DB
+	devices *device.Manager
+	factory ports.IDeviceFactory
+	dbPath  string
 
 	// 前端可访问的 Services
 	DeviceService *DeviceService
@@ -77,7 +78,12 @@ func (a *App) Startup(ctx context.Context) error {
 	}
 
 	a.DeviceService = NewDeviceService(a.devices, a.logger)
-	a.TestService = NewTestService(a.logger)
+	taskRepo := persistence.NewTaskRepository(a.db)
+	pointRepo := persistence.NewPointResultRepository(a.db)
+	sampleRepo := persistence.NewSampleRepository(a.db)
+	eventRepo := persistence.NewEventLogRepository(a.db)
+	testUC := testtask.NewUseCase(testtask.Deps{Tasks: taskRepo, Points: pointRepo, Samples: sampleRepo, Events: eventRepo, Devices: a.devices, Bus: a.bus, Logger: a.logger})
+	a.TestService = NewTestServiceFromUseCase(testUC, a.logger)
 
 	a.logger.Info("应用启动完成")
 	return nil
