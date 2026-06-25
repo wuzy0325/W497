@@ -1,12 +1,21 @@
-package backend
+// Package wails 提供 W497 桌面应用的 Wails v3 桥接层（入站适配器）。
+//
+// 职责：
+//   - App 容器：初始化日志、事件总线、数据库、设备管理器、Services
+//   - DeviceService / TestService：注册到 Wails v3 供前端调用的方法
+//   - 生命周期管理（Startup / Shutdown）
+//
+// 本层是六边形架构中的"入站适配器"：前端通过 Wails 调用这里的 Service，
+// Service 再通过 ports 接口调用 usecase 层（或直接调适配器/领域）。
+package wails
 
 import (
 	"context"
 	"database/sql"
 
-	"w497/desktop-wails/adapters/device"
-	"w497/desktop-wails/adapters/eventbus"
-	"w497/desktop-wails/adapters/persistence"
+	"w497/desktop-wails/adapters/outbound/device"
+	"w497/desktop-wails/adapters/outbound/eventbus"
+	"w497/desktop-wails/adapters/outbound/persistence"
 	"w497/desktop-wails/ports"
 	"w497/desktop-wails/shared/logger"
 )
@@ -35,17 +44,12 @@ type App struct {
 }
 
 // NewApp 构造 App 实例（不执行启动逻辑）。
-// 真实启动在 Startup 内完成，便于在测试中注入假实现。
-//
-// dbPath 为 SQLite 数据库文件路径（绝对路径）。
 func NewApp(dbPath string) *App {
 	return &App{dbPath: dbPath}
 }
 
 // Startup 应用启动入口：按顺序初始化各基础设施与 Service。
-// 任一步骤失败都会返回错误，由调用方决定是否中止进程。
 func (a *App) Startup(ctx context.Context) error {
-	// 1) 日志
 	lg, err := logger.NewDevelopment()
 	if err != nil {
 		return err
@@ -53,10 +57,8 @@ func (a *App) Startup(ctx context.Context) error {
 	a.logger = lg
 	a.logger.Info("应用启动开始", ports.F("db_path", a.dbPath))
 
-	// 2) 事件总线
 	a.bus = eventbus.New()
 
-	// 3) 数据库 + 迁移
 	db, err := persistence.Open(a.dbPath)
 	if err != nil {
 		return err
@@ -67,16 +69,13 @@ func (a *App) Startup(ctx context.Context) error {
 	}
 	a.db = db
 
-	// 4) 设备工厂与管理器
 	a.factory = device.NewFactory(a.logger)
 	a.devices = device.NewManager(a.factory, a.bus, a.logger)
 
-	// 5) 注册默认 mock 设备组（开发态默认开启）
 	if err := a.registerDefaultMockDevices(ctx); err != nil {
 		a.logger.Warn("默认 mock 设备注册失败", ports.F("err", err.Error()))
 	}
 
-	// 6) 构造 Services
 	a.DeviceService = NewDeviceService(a.devices, a.logger)
 	a.TestService = NewTestService(a.logger)
 
@@ -106,8 +105,6 @@ func (a *App) Logger() ports.ILogger { return a.logger }
 // EventBus 暴露事件总线，供 WebSocket Hub 订阅推送。
 func (a *App) EventBus() ports.IEventBus { return a.bus }
 
-// registerDefaultMockDevices 注册默认 5 个 mock 设备。
-// 真实部署时应改为根据系统配置注册具体驱动。
 func (a *App) registerDefaultMockDevices(ctx context.Context) error {
 	cfgs := []ports.DeviceConfig{
 		{ID: "env-1", Type: ports.DeviceTypeEnvSensor, Driver: "mock", SampleRate: 2},

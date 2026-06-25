@@ -1,4 +1,4 @@
-package backend
+package wails
 
 import (
 	"errors"
@@ -7,9 +7,6 @@ import (
 )
 
 // TestService 是测试编排相关的前端服务（占位）。
-//
-// 完整功能（StartTask/PauseTask/ResumeTask/StopTask）将在下一计划
-// 「业务用例 + 测试编排 + 报表」中补全。
 type TestService struct {
 	logger ports.ILogger
 }

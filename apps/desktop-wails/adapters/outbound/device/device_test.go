@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"w497/desktop-wails/adapters/eventbus"
+	"w497/desktop-wails/adapters/outbound/eventbus"
 	"w497/desktop-wails/ports"
 )
 

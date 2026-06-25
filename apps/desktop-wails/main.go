@@ -18,8 +18,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"w497/desktop-wails/backend"
-	"w497/desktop-wails/backend/wsx"
+	"w497/desktop-wails/adapters/inbound/wails"
+	"w497/desktop-wails/adapters/inbound/wsx"
 	"w497/desktop-wails/ports"
 )
 
@@ -33,7 +33,7 @@ func main() {
 	dbPath := defaultDBPath()
 
 	// 2) 构造并启动业务容器
-	app := backend.NewApp(dbPath)
+	app := wails.NewApp(dbPath)
 	if err := app.Startup(context.Background()); err != nil {
 		// 启动失败属于不可恢复错误，直接终止进程
 		application.Fatal("App Startup 失败: %v", err)

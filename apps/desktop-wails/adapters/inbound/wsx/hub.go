@@ -1,16 +1,12 @@
-// Package wsx 提供 W497 系统的 WebSocket 实时数据广播服务。
+// Package wsx 提供 W497 系统的 WebSocket 实时数据广播服务（入站适配器）。
 //
 // 工作方式：
 //   - 启动内部 HTTP 服务（监听 127.0.0.1 上的端口）
 //   - 暴露 /ws 端点供前端建立 WebSocket 连接
-//   - 启动后通过 SetReadinessCallback 回调把端口告知调用方
 //   - Hub 订阅 EventBus 的 metric.update / device.status 等主题，
-//     并向所有 client 广播；为防止积压，每个 client 各有缓冲 channel，
-//     满则丢弃当前帧（保护实时性）
+//     并向所有 client 广播；满则丢弃当前帧（保护实时性）
 //
-// 频率控制：
-//   - metric.update 限频 10Hz（推送间隔 ≥100ms）
-//   - 其他主题不限频
+// 频率控制：metric.update 限频 10Hz。
 package wsx
 
 import (
@@ -26,12 +22,8 @@ import (
 	"w497/desktop-wails/ports"
 )
 
-// 限频参数（默认 10Hz）。
-const (
-	metricMinIntervalMS = 100
-)
+const metricMinIntervalMS = 100
 
-// 推送主题集合。
 var pushTopics = []string{
 	"metric.update",
 	"device.status",
@@ -55,7 +47,6 @@ type Hub struct {
 	lastMetricSent time.Time
 }
 
-// client 表示一个前端 WebSocket 连接。
 type client struct {
 	conn *websocket.Conn
 	send chan []byte
@@ -64,17 +55,15 @@ type client struct {
 // NewHub 构造 Hub（尚未启动）。
 func NewHub(bus ports.IEventBus, logger ports.ILogger) *Hub {
 	return &Hub{
-		bus:     bus,
-		logger:  logger,
+		bus: bus, logger: logger,
 		clients: make(map[*client]struct{}),
 		upgrader: websocket.Upgrader{
-			CheckOrigin: func(r *http.Request) bool { return true }, // Wails 本地通信
+			CheckOrigin: func(r *http.Request) bool { return true },
 		},
 	}
 }
 
-// Start 启动 HTTP/WS 服务监听在本地随机端口。
-// 返回真实绑定的 TCP 端口（>0）。
+// Start 启动 HTTP/WS 服务监听在本机随机端口，返回绑定的端口号。
 func (h *Hub) Start(ctx context.Context) (int, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", h.handleWS)
@@ -93,7 +82,6 @@ func (h *Hub) Start(ctx context.Context) (int, error) {
 		}
 	}()
 
-	// 订阅总线主题，转发到所有 client
 	for _, topic := range pushTopics {
 		t := topic
 		ch := h.bus.Subscribe(t)
@@ -107,7 +95,7 @@ func (h *Hub) Start(ctx context.Context) (int, error) {
 	return port, nil
 }
 
-// Stop 关闭 Hub（关闭 HTTP server 与所有 client）。
+// Stop 关闭 Hub（释放所有连接）。
 func (h *Hub) Stop() {
 	if h.server != nil {
 		_ = h.server.Shutdown(context.Background())
@@ -121,7 +109,6 @@ func (h *Hub) Stop() {
 	h.mu.Unlock()
 }
 
-// handleWS HTTP 升级到 WebSocket。
 func (h *Hub) handleWS(w http.ResponseWriter, r *http.Request) {
 	conn, err := h.upgrader.Upgrade(w, r, nil)
 	if err != nil {
@@ -135,7 +122,6 @@ func (h *Hub) handleWS(w http.ResponseWriter, r *http.Request) {
 	go h.readPump(c)
 }
 
-// readPump 读取客户端消息（仅用于心跳/检测断线）。
 func (h *Hub) readPump(c *client) {
 	defer func() {
 		h.mu.Lock()
@@ -151,7 +137,6 @@ func (h *Hub) readPump(c *client) {
 	}
 }
 
-// writePump 向客户端写消息。
 func (h *Hub) writePump(c *client) {
 	defer func() { _ = c.conn.Close() }()
 	for msg := range c.send {
@@ -161,8 +146,6 @@ func (h *Hub) writePump(c *client) {
 	}
 }
 
-// forwardLoop 把 EventBus 上某 topic 的消息转发到所有 client。
-// metric.update 主题有 10Hz 限频，超频丢弃。
 func (h *Hub) forwardLoop(ctx context.Context, topic string, ch <-chan any) {
 	for {
 		select {
@@ -191,7 +174,6 @@ func (h *Hub) forwardLoop(ctx context.Context, topic string, ch <-chan any) {
 	}
 }
 
-// broadcast 把字节消息推给所有 client（满则丢弃）。
 func (h *Hub) broadcast(msg []byte) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -199,7 +181,6 @@ func (h *Hub) broadcast(msg []byte) {
 		select {
 		case c.send <- msg:
 		default:
-			// 客户端消费过慢，丢弃当前帧
 		}
 	}
 }

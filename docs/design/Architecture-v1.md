@@ -76,50 +76,39 @@ W497/
 ├── apps/desktop-wails/
 │   ├── frontend/                # 前端独立项目
 │   │   └── src/                 # 详见前端章节
-│   ├── backend/                 # Wails 桥接层（仅做参数转换）
-│   │   ├── app.go              # Wails App 入口
-│   │   ├── bindings/           # Wails Bind 方法集合
-│   │   └── websocket/          # WS Hub
+│   │
+│   ├── main.go                  # Wails v3 入口
 │   │
 │   ├── core/                    # 领域层（domain）
 │   │   ├── physics/             # ρ、v_calc、伯努利等纯函数
 │   │   ├── pid/                 # PID 算法
-│   │   ├── test/                # 测试任务聚合根、点位实体、值对象
-│   │   └── orchestrator/        # 测试编排状态机
+│   │   ├── test/                # 测试任务聚合根、点位实体、值对象（待实现）
+│   │   └── orchestrator/        # 测试编排状态机（待实现）
 │   │
 │   ├── ports/                   # 出站端口接口（interface only）
 │   │   ├── device.go           # IDevice / IDeviceFactory
 │   │   ├── repository.go       # ITaskRepo / IConfigRepo
 │   │   ├── eventbus.go         # IEventBus
 │   │   ├── clock.go            # IClock
-│   │   └── report.go           # IReportExporter
+│   │   └── logger.go           # ILogger
 │   │
-│   ├── usecase/                 # 应用层（用例编排）
-│   │   ├── test_usecase.go     # 测试任务 CRUD + 启动/暂停/停止
-│   │   ├── pid_usecase.go
-│   │   ├── device_usecase.go
-│   │   └── report_usecase.go
+│   ├── application/             # 应用层（用例编排）
+│   │   └── doc.go              # 占位（待下一计划实现）
 │   │
-│   ├── adapters/                # 被驱动方适配器
-│   │   ├── device/              # 各设备实现 IDevice
-│   │   │   ├── factory.go      # 设备工厂
-│   │   │   ├── env_sensor.go
-│   │   │   ├── pressure_sensor.go
-│   │   │   ├── inverter.go
-│   │   │   ├── motion.go
-│   │   │   ├── dut/             # DUT 多协议子目录
-│   │   │   │   ├── serial.go
-│   │   │   │   ├── modbus.go
-│   │   │   │   └── tcp.go
-│   │   │   └── mock/            # 设备模拟器
-│   │   ├── persistence/         # SQLite 实现 IRepository
-│   │   ├── report/              # excelize 实现 IReportExporter
-│   │   └── eventbus/            # 进程内事件总线实现
+│   ├── adapters/                # 适配器层
+│   │   ├── inbound/             # 入站适配器（面向 UI）
+│   │   │   ├── wails/           # Wails v3 桥接层（App 容器 + Services）
+│   │   │   └── wsx/             # WebSocket Hub（10Hz 限频广播）
+│   │   └── outbound/            # 出站适配器（面向外部系统）
+│   │       ├── device/          # 各设备实现 IDevice
+│   │       │   └── mock/        # 设备模拟器（5 种设备物理仿真）
+│   │       ├── persistence/     # SQLite 实现 IRepository
+│   │       ├── eventbus/        # 进程内事件总线实现
+│   │       └── report/          # excelize 实现 IReportExporter（待实现）
 │   │
 │   └── shared/                  # 项目内共享工具
-│       ├── errors/              # 统一错误类型
-│       ├── logger/              # zap 封装
-│       └── config/              # 配置加载
+│       ├── errors/              # 统一 AppError 类型
+│       └── logger/              # zap 封装（ILogger 实现）
 │
 └── docs/                        # 文档
     ├── requirements/
@@ -201,7 +190,7 @@ type IEventBus interface {
 }
 ```
 
-### 3.3 应用层（usecase/）
+### 3.3 应用层（application/）
 
 - 每个用例对应一个 UseCase 结构，依赖通过构造函数注入（DI）。
 - 不持有任何业务状态，状态在领域聚合或缓存仓储中。
@@ -280,7 +269,7 @@ DeviceManager
 按业务功能分组，每个 Binding 对应一个 UseCase：
 
 ```go
-// backend/bindings/test_binding.go
+// adapters/inbound/wails/device_service.go
 type TestBinding struct {
     uc *usecase.TestUseCase
 }
@@ -442,7 +431,7 @@ Disconnected → Connecting → Online ⇄ Error → Reconnecting → (Online|Di
 | 层 | 测试类型 | 工具 | 要求 |
 |---|---|---|---|
 | `core/` | 单元测试 | testify | 100% 行覆盖，纯函数 |
-| `usecase/` | 单元测试 + mock | testify + gomock | 关键分支全覆盖 |
+| `application/` | 单元测试 + mock | testify + gomock | 关键分支全覆盖 |
 | `adapters/device/mock/` | 模拟器 | 自研 | 提供物理仿真：变频→风速、扰动注入 |
 | `adapters/persistence/` | 集成测试 | sqlite 内存模式 | DDL + CRUD |
 | 前端组件 | 单元测试 | Vitest + RTL | 关键组件 ≥80% |

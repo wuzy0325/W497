@@ -1,16 +1,14 @@
-package backend
+package wails
 
 import (
 	"context"
 	"fmt"
 
-	"w497/desktop-wails/adapters/device"
+	"w497/desktop-wails/adapters/outbound/device"
 	"w497/desktop-wails/ports"
 )
 
 // DeviceDTO 用于向前端暴露的设备摘要信息。
-//
-// 字段命名遵循小驼峰（与 TypeScript 习惯保持一致）。
 type DeviceDTO struct {
 	ID     string `json:"id"`
 	Type   string `json:"type"`
@@ -18,8 +16,6 @@ type DeviceDTO struct {
 }
 
 // DeviceService 是 Wails v3 注册到前端的服务对象。
-//
-// 前端可通过 Wails 自动生成的 TS 绑定调用本服务的公开方法。
 type DeviceService struct {
 	mgr    *device.Manager
 	logger ports.ILogger
@@ -78,9 +74,7 @@ func (s *DeviceService) EmergencyStop() error {
 			continue
 		}
 		if d.Type() == ports.DeviceTypeInverter {
-			_ = d.Write(context.Background(), ports.Command{
-				Name: "stop",
-			})
+			_ = d.Write(context.Background(), ports.Command{Name: "stop"})
 		}
 	}
 	if s.logger != nil {

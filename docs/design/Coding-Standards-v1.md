@@ -225,7 +225,7 @@ DB_CONSTRAINT_VIOLATED
 | 范围 | 行覆盖率 |
 |---|---|
 | `core/`（领域） | ≥95% |
-| `usecase/` | ≥80% |
+| `application/` | ≥80% |
 | `adapters/` | ≥60%（IO 部分用模拟器） |
 | 前端核心组件 | ≥70% |
 

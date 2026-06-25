@@ -3,7 +3,7 @@ package device
 import (
 	"fmt"
 
-	"w497/desktop-wails/adapters/device/mock"
+	"w497/desktop-wails/adapters/outbound/device/mock"
 	"w497/desktop-wails/ports"
 )
 

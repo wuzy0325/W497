@@ -21,17 +21,21 @@
 ```
 apps/desktop-wails/
 ├── main.go                  # Wails v3 入口
-├── backend/                 # 桥接层（App 容器 + Services + WebSocket Hub）
 ├── core/                    # 领域核心层
 │   ├── units/               #   强类型值对象 (Velocity/Pressure/...)
 │   ├── physics/             #   物理计算 (AirDensity / 伯努利)
 │   └── pid/                 #   位置式 PID 控制器
 ├── ports/                   # 出站端口接口 (IDevice/IEventBus/IRepo/...)
-├── usecase/                 # 用例编排层（占位，下一计划补全）
+├── application/             # 用例编排层（占位，下一计划补全）
 ├── adapters/                # 适配器层
-│   ├── device/              #   设备驱动 (BaseDevice + Mock + Factory + Manager)
-│   ├── eventbus/            #   进程内事件总线
-│   └── persistence/         #   SQLite 持久化
+│   ├── inbound/             # 入站适配器（面向 UI）
+│   │   ├── wails/           # Wails v3 桥接层（App 容器 + Services）
+│   │   └── wsx/             # WebSocket Hub
+│   └── outbound/            # 出站适配器（面向外部系统）
+│       ├── device/          # 设备驱动 (BaseDevice + Mock + Factory + Manager)
+│       │   └── mock/        # 设备模拟器
+│       ├── persistence/     # SQLite 持久化
+│       └── eventbus/        # 进程内事件总线
 ├── shared/                  # 横切基础设施 (AppError / Logger)
 ├── frontend/                # React 前端
 │   └── src/
