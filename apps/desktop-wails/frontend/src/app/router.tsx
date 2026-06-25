@@ -1,0 +1,33 @@
+// W497 路由配置
+//
+// 按 UI-Design-v1 §2.3 的导航表配置 7 个一级页面。
+import { createHashRouter, RouterProvider, Navigate } from 'react-router-dom'
+import { AppShell } from './AppShell'
+import { DashboardPage } from '@/features/dashboard/DashboardPage'
+import { DevicesPage } from '@/features/devices/DevicesPage'
+import { PointsPage } from '@/features/points/PointsPage'
+import { MotionPage } from '@/features/motion/MotionPage'
+import { HistoryPage } from '@/features/history/HistoryPage'
+import { EventsPage } from '@/features/events/EventsPage'
+import { SettingsPage } from '@/features/settings/SettingsPage'
+
+const router = createHashRouter([
+  {
+    path: '/',
+    element: <AppShell />,
+    children: [
+      { index: true, element: <Navigate to="/dashboard" replace /> },
+      { path: 'dashboard', element: <DashboardPage /> },
+      { path: 'devices', element: <DevicesPage /> },
+      { path: 'points', element: <PointsPage /> },
+      { path: 'motion', element: <MotionPage /> },
+      { path: 'history', element: <HistoryPage /> },
+      { path: 'events', element: <EventsPage /> },
+      { path: 'settings', element: <SettingsPage /> }
+    ]
+  }
+])
+
+export function AppRouter() {
+  return <RouterProvider router={router} />
+}

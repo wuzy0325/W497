@@ -14,7 +14,6 @@ dist/
 
 # Node
 node_modules/
-apps/desktop-wails/frontend/dist/
 apps/desktop-wails/frontend/wailsjs/
 
 # OS
