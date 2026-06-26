@@ -1,8 +1,11 @@
 // Package device 提供 W497 系统的设备适配器实现集合。
 //
 // 子包：
-//   - mock/ ：物理仿真驱动，无硬件状态下用于联调
-//   - serial/、modbus/、tcp/ 等真实驱动将在后续计划补充
+//   - mock/        ：物理仿真驱动，无硬件状态下用于联调
+//   - motion/      ：4 轴运动控制器（TCP）
+//   - envsensor/   ：温湿度计（Modbus RTU）
+//   - dut/         ：被测风速设备（RS232）
+//   - pressure/    ：高精度压力传感器（RS232）
 //
 // 本包核心：
 //   - Driver 接口：具体协议适配器实现入口（Connect/Disconnect/ReadOnce/WriteOnce）

@@ -24,6 +24,43 @@ func TestFactory_CreateMock(t *testing.T) {
 	require.Equal(t, ports.DeviceTypeInverter, dev.Type())
 }
 
+// 验证 Factory 能创建新硬件驱动（motion / env_sensor / dut / pressure）。
+func TestFactory_CreateRealDrivers(t *testing.T) {
+	tests := []struct {
+		driver    string
+		dtype     ports.DeviceType
+		opts      map[string]string
+		expectErr bool
+	}{
+		{"motion", ports.DeviceTypeMotion, map[string]string{"host": "192.168.1.10", "port": "502"}, false},
+		{"env_sensor", ports.DeviceTypeEnvSensor, map[string]string{"port": "COM3", "slaveId": "1"}, false},
+		{"dut", ports.DeviceTypeDUT, map[string]string{"port": "COM5"}, false},
+		{"pressure", ports.DeviceTypePressure, map[string]string{"port": "COM4"}, false},
+		// ParseConfig 错误路径：缺失必需参数
+		{"motion", ports.DeviceTypeMotion, map[string]string{}, true},
+		{"env_sensor", ports.DeviceTypeEnvSensor, map[string]string{}, true},
+		{"dut", ports.DeviceTypeDUT, map[string]string{}, true},
+		{"pressure", ports.DeviceTypePressure, map[string]string{}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.driver, func(t *testing.T) {
+			f := NewFactory(nil)
+			dev, err := f.Create(ports.DeviceConfig{
+				ID:      "d-" + tt.driver,
+				Type:    tt.dtype,
+				Driver:  tt.driver,
+				Options: tt.opts,
+			})
+			if tt.expectErr {
+				require.Error(t, err, "缺失参数时应返回错误")
+				return
+			}
+			require.NoError(t, err, "创建 %s 驱动应成功", tt.driver)
+			require.Equal(t, tt.dtype, dev.Type())
+		})
+	}
+}
+
 // 验证未知 driver 返回错误。
 func TestFactory_UnknownDriver_ReturnsError(t *testing.T) {
 	f := NewFactory(nil)

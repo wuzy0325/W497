@@ -3,17 +3,22 @@ package device
 import (
 	"fmt"
 
+	"w497/desktop-wails/adapters/outbound/device/dut"
+	"w497/desktop-wails/adapters/outbound/device/envsensor"
 	"w497/desktop-wails/adapters/outbound/device/mock"
+	"w497/desktop-wails/adapters/outbound/device/motion"
+	"w497/desktop-wails/adapters/outbound/device/pressure"
 	"w497/desktop-wails/ports"
 )
 
 // Factory 是 ports.IDeviceFactory 的实现。
 //
 // 根据 DeviceConfig.Driver 字段选择具体驱动：
-//   - "mock"   : 物理仿真（已实现）
-//   - "serial" : 串口驱动（待实现，后续计划）
-//   - "modbus" : Modbus 驱动（待实现）
-//   - "tcp"    : TCP 驱动（待实现）
+//   - "mock"        : 物理仿真（已实现）
+//   - "motion"      : 4 轴运动控制器 TCP 驱动
+//   - "env_sensor"  : 温湿度计 Modbus RTU 驱动
+//   - "dut"         : 被测风速设备 RS232 驱动
+//   - "pressure"    : 高精度压力传感器 RS232 驱动
 //
 // 多个 Mock 设备共享同一 mock.Plant 实例实现物理状态联动。
 type Factory struct {
@@ -34,6 +39,30 @@ func (f *Factory) Create(cfg ports.DeviceConfig) (ports.IDevice, error) {
 	switch cfg.Driver {
 	case "mock":
 		return NewBase(cfg, mock.New(cfg.Type, f.mockPlant), f.logger), nil
+	case "motion":
+		motionCfg, err := motion.ParseConfig(cfg.Options)
+		if err != nil {
+			return nil, err
+		}
+		return NewBase(cfg, motion.New(motionCfg), f.logger), nil
+	case "env_sensor":
+		envCfg, err := envsensor.ParseConfig(cfg.Options)
+		if err != nil {
+			return nil, err
+		}
+		return NewBase(cfg, envsensor.New(envCfg), f.logger), nil
+	case "dut":
+		dutCfg, err := dut.ParseConfig(cfg.Options)
+		if err != nil {
+			return nil, err
+		}
+		return NewBase(cfg, dut.New(dutCfg), f.logger), nil
+	case "pressure":
+		presCfg, err := pressure.ParseConfig(cfg.Options)
+		if err != nil {
+			return nil, err
+		}
+		return NewBase(cfg, pressure.New(presCfg), f.logger), nil
 	default:
 		return nil, fmt.Errorf("不支持的设备驱动: %q (id=%s)", cfg.Driver, cfg.ID)
 	}

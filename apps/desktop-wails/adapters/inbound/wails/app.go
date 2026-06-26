@@ -12,6 +12,8 @@ package wails
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"os"
 
 	"w497/desktop-wails/adapters/outbound/device"
 	"w497/desktop-wails/adapters/outbound/eventbus"
@@ -73,8 +75,15 @@ func (a *App) Startup(ctx context.Context) error {
 	a.factory = device.NewFactory(a.logger)
 	a.devices = device.NewManager(a.factory, a.bus, a.logger)
 
-	if err := a.registerDefaultMockDevices(ctx); err != nil {
-		a.logger.Warn("默认 mock 设备注册失败", ports.F("err", err.Error()))
+	if os.Getenv("W497_REAL_DEVICES") == "1" {
+		if err := a.registerRealDevices(ctx); err != nil {
+			return fmt.Errorf("真实设备注册失败: %w", err)
+		}
+		a.logger.Info("已注册真实硬件设备配置")
+	} else {
+		if err := a.registerDefaultMockDevices(ctx); err != nil {
+			a.logger.Warn("默认 mock 设备注册失败", ports.F("err", err.Error()))
+		}
 	}
 
 	a.DeviceService = NewDeviceService(a.devices, a.logger)
@@ -128,6 +137,38 @@ func (a *App) registerDefaultMockDevices(ctx context.Context) error {
 		{ID: "inv-1", Type: ports.DeviceTypeInverter, Driver: "mock", SampleRate: 10},
 		{ID: "motion-1", Type: ports.DeviceTypeMotion, Driver: "mock", SampleRate: 5},
 		{ID: "dut-1", Type: ports.DeviceTypeDUT, Driver: "mock", SampleRate: 5},
+	}
+	for _, c := range cfgs {
+		if err := a.devices.Register(ctx, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// registerRealDevices 注册真实设备配置（通过环境变量 W497_REAL_DEVICES=1 启用）。
+//
+// 各设备的串口/IP 参数按实际硬件调整后，即可接入真实硬件：
+//
+//	{ID: "env-1", Type: ports.DeviceTypeEnvSensor, Driver: "env_sensor", SampleRate: 2,
+//		Options: map[string]string{"port": "COM3", "baudRate": "9600", "slaveId": "1"}},
+//	{ID: "motion-1", Type: ports.DeviceTypeMotion, Driver: "motion", SampleRate: 10,
+//		Options: map[string]string{"host": "192.168.1.100", "port": "502"}},
+//	{ID: "dut-1", Type: ports.DeviceTypeDUT, Driver: "dut", SampleRate: 5,
+//		Options: map[string]string{"port": "COM5", "baudRate": "9600"}},
+//	{ID: "dp-1", Type: ports.DeviceTypePressure, Driver: "pressure", SampleRate: 10,
+//		Options: map[string]string{"port": "COM4", "baudRate": "9600"}},
+func (a *App) registerRealDevices(ctx context.Context) error {
+	cfgs := []ports.DeviceConfig{
+		{ID: "env-1", Type: ports.DeviceTypeEnvSensor, Driver: "env_sensor", SampleRate: 2,
+			Options: map[string]string{"port": "COM3", "baudRate": "9600", "slaveId": "1"}},
+		{ID: "motion-1", Type: ports.DeviceTypeMotion, Driver: "motion", SampleRate: 10,
+			Options: map[string]string{"host": "192.168.1.100", "port": "502"}},
+		{ID: "dut-1", Type: ports.DeviceTypeDUT, Driver: "dut", SampleRate: 5,
+			Options: map[string]string{"port": "COM5", "baudRate": "9600"}},
+		{ID: "dp-1", Type: ports.DeviceTypePressure, Driver: "pressure", SampleRate: 10,
+			Options: map[string]string{"port": "COM4", "baudRate": "9600"}},
+		{ID: "inv-1", Type: ports.DeviceTypeInverter, Driver: "mock", SampleRate: 10},
 	}
 	for _, c := range cfgs {
 		if err := a.devices.Register(ctx, c); err != nil {
