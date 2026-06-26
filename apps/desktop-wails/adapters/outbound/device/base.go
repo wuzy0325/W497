@@ -90,13 +90,16 @@ func (b *BaseDevice) Status() ports.DeviceStatus {
 // Subscribe 返回推送通道。
 func (b *BaseDevice) Subscribe() <-chan ports.Reading { return b.out }
 
-// Open 连接设备并启动读循环。幂等：重复调用直接返回 nil。
+// Open 连接设备并启动读循环。支持从关闭状态重新打开。
 func (b *BaseDevice) Open(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.opened {
 		return nil
 	}
+	// 从关闭状态重新打开时，重建生命周期通道
+	b.stop = make(chan struct{})
+	b.stopped = make(chan struct{})
 	b.status.Store(ports.StatusConnecting)
 	if err := b.driver.Connect(ctx); err != nil {
 		b.status.Store(ports.StatusError)
@@ -109,6 +112,8 @@ func (b *BaseDevice) Open(ctx context.Context) error {
 }
 
 // Close 停止读循环并断连。重复 Close 安全。
+//
+// 注意：out 通道保持开放，已订阅方无需重新订阅。
 func (b *BaseDevice) Close() error {
 	b.mu.Lock()
 	if !b.opened {
@@ -119,9 +124,8 @@ func (b *BaseDevice) Close() error {
 	close(b.stop)
 	b.mu.Unlock()
 
-	// 等待 readLoop 退出后再关闭 out。
+	// 等待 readLoop 退出后再释放 driver。
 	<-b.stopped
-	close(b.out)
 	b.status.Store(ports.StatusDisconnected)
 	return b.driver.Disconnect()
 }

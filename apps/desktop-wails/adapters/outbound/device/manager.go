@@ -156,7 +156,11 @@ func (m *Manager) watch(ctx context.Context, dev ports.IDevice) {
 					)
 				}
 				_ = dev.Close()
-				time.Sleep(backoff)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(backoff):
+				}
 				if err := dev.Open(ctx); err != nil {
 					// 重连失败，扩大退避；下一轮 ticker 再尝试
 					if backoff < maxBackoff {

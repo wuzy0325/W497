@@ -1,6 +1,11 @@
 package ports
 
-import "context"
+import (
+	"context"
+	"time"
+
+	domaintest "w497/desktop-wails/core/test"
+)
 
 // TaskFilter 任务查询过滤器。
 type TaskFilter struct {
@@ -10,12 +15,47 @@ type TaskFilter struct {
 }
 
 // ITaskRepository 测试任务仓储接口。
-//
-// 当 core/test 聚合根实现完成后，any 将被替换为具体类型。
-// 当前以 any 占位是为了让设备/PID 任务可以先行落地，避免循环依赖。
 type ITaskRepository interface {
-	Save(ctx context.Context, t any) error
-	FindByID(ctx context.Context, id string) (any, error)
-	List(ctx context.Context, filter TaskFilter) ([]any, error)
+	Save(ctx context.Context, t *domaintest.Task) error
+	FindByID(ctx context.Context, id string) (*domaintest.Task, error)
+	List(ctx context.Context, filter TaskFilter) ([]*domaintest.Task, error)
 	Delete(ctx context.Context, id string) error
+}
+
+// IPointResultRepository 点位结果仓储接口。
+type IPointResultRepository interface {
+	Save(ctx context.Context, taskID string, result domaintest.PointResult) (int64, error)
+	ListByTaskID(ctx context.Context, taskID string) ([]domaintest.PointResult, error)
+}
+
+// ISampleRepository 原始采样数据仓储接口。
+type ISampleRepository interface {
+	SaveBatch(ctx context.Context, pointResultID int64, samples []domaintest.Sample) error
+	ListByPointResultID(ctx context.Context, pointResultID int64) ([]domaintest.Sample, error)
+}
+
+// EventLogRecord 事件日志记录。
+type EventLogRecord struct {
+	Timestamp  time.Time
+	Source     string
+	Level      string
+	Message    string
+	DetailJSON string
+}
+
+// IEventLogRepository 事件日志仓储接口。
+type IEventLogRepository interface {
+	Save(ctx context.Context, e EventLogRecord) error
+	ListRecent(ctx context.Context, limit int) ([]EventLogRecord, error)
+}
+
+// ReportData 报表导出数据。
+type ReportData struct {
+	Task   *domaintest.Task
+	Points []domaintest.PointResult
+}
+
+// IReportExporter 报表导出接口。
+type IReportExporter interface {
+	ExportTask(ctx context.Context, data ReportData, outputPath string) error
 }

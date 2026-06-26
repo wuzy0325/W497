@@ -32,6 +32,10 @@ func Open(path string) (*sql.DB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("SQLite ping 失败: %w", err)
 	}
+	if _, err := db.Exec("PRAGMA foreign_keys = ON"); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("启用外键约束失败: %w", err)
+	}
 	return db, nil
 }
 

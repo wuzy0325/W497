@@ -16,6 +16,7 @@ import (
 	"w497/desktop-wails/adapters/outbound/device"
 	"w497/desktop-wails/adapters/outbound/eventbus"
 	"w497/desktop-wails/adapters/outbound/persistence"
+	"w497/desktop-wails/application/testtask"
 	"w497/desktop-wails/ports"
 	"w497/desktop-wails/shared/logger"
 )
@@ -77,7 +78,22 @@ func (a *App) Startup(ctx context.Context) error {
 	}
 
 	a.DeviceService = NewDeviceService(a.devices, a.logger)
-	a.TestService = NewTestService(a.logger)
+
+	// 初始化测试任务用例层
+	taskRepo := persistence.NewTaskRepository(a.db)
+	pointRepo := persistence.NewPointResultRepository(a.db)
+	sampleRepo := persistence.NewSampleRepository(a.db)
+	eventRepo := persistence.NewEventLogRepository(a.db)
+	testUC := testtask.NewUseCase(testtask.Deps{
+		Tasks:   taskRepo,
+		Points:  pointRepo,
+		Samples: sampleRepo,
+		Events:  eventRepo,
+		Devices: a.devices,
+		Bus:     a.bus,
+		Logger:  a.logger,
+	})
+	a.TestService = NewTestService(testUC, a.logger)
 
 	a.logger.Info("应用启动完成")
 	return nil

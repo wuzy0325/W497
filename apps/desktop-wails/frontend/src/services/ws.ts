@@ -4,8 +4,9 @@
 //   - 连接 ws://127.0.0.1:{wsPort}/ws （端口由 Wails Flags 传入）
 //   - 收到消息按 type 路由到对应 store
 //   - 心跳超时 / 自动重连（指数退避，封顶 5s）
-import { useMetricStore } from '@/stores/metricStore'
+import { useMetricStore, type MetricSnapshot } from '@/stores/metricStore'
 import { useDeviceStore, type DeviceStatus } from '@/stores/deviceStore'
+import { useTaskStore, type TaskEvent, type TaskProgress } from '@/stores/taskStore'
 
 /** WS 消息信封 */
 interface WSEnvelope {
@@ -14,8 +15,17 @@ interface WSEnvelope {
   data: unknown
 }
 
-interface FieldMap {
-  [k: string]: number | string | boolean | undefined
+interface EventPayload {
+  taskId?: string
+  TaskID?: string
+  level?: string
+  Level?: string
+  message?: string
+  Message?: string
+  time?: string
+  Time?: string
+  ts?: string
+  TS?: string
 }
 
 let ws: WebSocket | null = null
@@ -53,7 +63,7 @@ function connect(): void {
   ws.onmessage = (ev: MessageEvent<string>) => {
     try {
       const env = JSON.parse(ev.data) as WSEnvelope
-      route(env)
+      routeWSEnvelope(env)
     } catch {
       // 静默忽略畸形消息
     }
@@ -74,25 +84,44 @@ function scheduleReconnect(): void {
   window.setTimeout(connect, delay)
 }
 
+/** 只将 src 中存在（非 undefined）的字段写入 store，避免覆盖其他线程推送的字段。 */
+function applyFields(
+  src: Record<string, unknown>,
+  mappings: Array<[string, keyof MetricSnapshot]>
+): void {
+  const patch: Partial<MetricSnapshot> = {}
+  for (const [srcKey, storeKey] of mappings) {
+    const v = numField(src[srcKey])
+    if (v !== undefined) {
+      ;(patch as Record<string, number | undefined>)[storeKey as string] = v
+    }
+  }
+  if (Object.keys(patch).length > 0) {
+    useMetricStore.getState().update(patch)
+  }
+}
+
 /** 按 type 把消息路由到对应 store。 */
-function route(env: WSEnvelope): void {
+export function routeWSEnvelope(env: WSEnvelope): void {
   switch (env.type) {
     case 'metric.update': {
-      const fields = (env.data as { Fields?: FieldMap; fields?: FieldMap } | undefined)?.Fields
-        ?? (env.data as { Fields?: FieldMap; fields?: FieldMap } | undefined)?.fields
-        ?? (env.data as FieldMap | undefined)
+      const src = (env.data as { Fields?: Record<string, unknown>; fields?: Record<string, unknown> } | undefined)?.Fields
+        ?? (env.data as { Fields?: Record<string, unknown>; fields?: Record<string, unknown> } | undefined)?.fields
+        ?? (env.data as Record<string, unknown> | undefined)
         ?? {}
-      useMetricStore.getState().update({
-        pressure: numField(fields.pressure),
-        temperature: numField(fields.temperature),
-        humidity: numField(fields.humidity),
-        deltaP: numField(fields.delta_p),
-        vDut: numField(fields.v_dut),
-        angle: numField(fields.angle),
-        freq: numField(fields.freq),
-        current: numField(fields.current),
-        outputPct: numField(fields.output_pct)
-      })
+      applyFields(src, [
+        ['pressure', 'pressure'],
+        ['temperature', 'temperature'],
+        ['humidity', 'humidity'],
+        ['delta_p', 'deltaP'],
+        ['v_calc', 'vCalc'],
+        ['v_dut', 'vDut'],
+        ['v_target', 'vTarget'],
+        ['angle', 'angle'],
+        ['freq', 'freq'],
+        ['current', 'current'],
+        ['output_pct', 'outputPct']
+      ])
       break
     }
     case 'device.status': {
@@ -106,9 +135,67 @@ function route(env: WSEnvelope): void {
       }
       break
     }
-    default:
-      // 暂未消费其他主题
+    case 'task.progress': {
+      useTaskStore.getState().updateProgress(normalizeProgress(env.data))
       break
+    }
+    case 'pid.debug': {
+      const src = env.data as Record<string, unknown>
+      applyFields(src, [
+        ['feedback', 'vCalc'],
+        ['v_calc', 'vCalc'],
+        ['setpoint', 'vTarget'],
+        ['v_target', 'vTarget'],
+        ['freq', 'freq'],
+        ['output', 'outputPct'],
+        ['output_pct', 'outputPct']
+      ])
+      break
+    }
+    case 'event.log': {
+      const event = normalizeEvent(env.data)
+      if (event.message) {
+        useTaskStore.getState().appendEvent(event)
+      }
+      break
+    }
+    default:
+      break
+  }
+}
+
+function normalizeProgress(data: unknown): TaskProgress {
+  const p = data as Partial<TaskProgress> & {
+    TaskID?: string
+    Status?: string
+    Stage?: string
+    CurrentIndex?: number
+    Total?: number
+    Percent?: number
+    Message?: string
+    CurrentAngle?: number
+    TargetVelocity?: number
+  }
+  return {
+    taskId: p.taskId ?? p.TaskID,
+    status: p.status ?? p.Status ?? 'unknown',
+    stage: p.stage ?? p.Stage,
+    currentIndex: p.currentIndex ?? p.CurrentIndex,
+    total: p.total ?? p.Total,
+    percent: p.percent ?? p.Percent,
+    message: p.message ?? p.Message,
+    currentAngle: p.currentAngle ?? p.CurrentAngle,
+    targetVelocity: p.targetVelocity ?? p.TargetVelocity
+  }
+}
+
+function normalizeEvent(data: unknown): TaskEvent {
+  const e = data as EventPayload
+  return {
+    taskId: e.taskId ?? e.TaskID,
+    level: e.level ?? e.Level,
+    message: e.message ?? e.Message ?? '',
+    time: e.time ?? e.Time ?? e.ts ?? e.TS
   }
 }
 

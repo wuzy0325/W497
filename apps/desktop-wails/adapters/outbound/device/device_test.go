@@ -61,6 +61,47 @@ func TestBaseDevice_LifecycleAndSubscribe(t *testing.T) {
 	require.Equal(t, ports.StatusDisconnected, dev.Status())
 }
 
+// 验证 Factory 创建的 Mock 设备共享 Plant 状态。
+//
+// 先读差压（应 ≈0），再创建变频器写入 40Hz 并多次读取让频率逼近，
+// 再读差压，断言增大。证明同一 Factory 创建的所有 mock 设备共享物理状态。
+func TestFactory_MockDevicesSharePhysicalState(t *testing.T) {
+	f := NewFactory(nil)
+
+	press, err := f.Create(ports.DeviceConfig{
+		ID: "dp-1", Type: ports.DeviceTypePressure, Driver: "mock",
+	})
+	require.NoError(t, err)
+
+	inv, err := f.Create(ports.DeviceConfig{
+		ID: "inv-1", Type: ports.DeviceTypeInverter, Driver: "mock",
+	})
+	require.NoError(t, err)
+
+	// 初始差压应为 0
+	r0, err := press.Read(context.Background())
+	require.NoError(t, err)
+	require.InDelta(t, 0, r0.Fields["delta_p"], 0.01, "初始差压应为 0")
+
+	// 变频器写 40Hz
+	require.NoError(t, inv.Write(context.Background(), ports.Command{
+		Name:   "set_freq",
+		Params: map[string]float64{"value": 40},
+	}))
+
+	// 多次读取让变频器频率逼近 40
+	for i := 0; i < 80; i++ {
+		_, _ = inv.Read(context.Background())
+	}
+
+	// 差压应增大
+	r1, err := press.Read(context.Background())
+	require.NoError(t, err)
+	t.Logf("Factory 共享 Plant 联动：delta_p = %.4f", r1.Fields["delta_p"])
+	require.Greater(t, r1.Fields["delta_p"], 1.0,
+		"变频器 40Hz 后差压应 >1Pa")
+}
+
 // 验证 Manager 注册-查询-关闭流程。
 func TestManager_RegisterGetClose(t *testing.T) {
 	bus := eventbus.New()

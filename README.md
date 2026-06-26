@@ -26,7 +26,8 @@ apps/desktop-wails/
 │   ├── physics/             #   物理计算 (AirDensity / 伯努利)
 │   └── pid/                 #   位置式 PID 控制器
 ├── ports/                   # 出站端口接口 (IDevice/IEventBus/IRepo/...)
-├── application/             # 用例编排层（占位，下一计划补全）
+├── application/             # 用例编排层 (测试任务调度/PID闭环/Snapshot)
+│   └── testtask/            #   测试任务用例 (Runner/UseCase/PIDLoop/Snapshot/DTO)
 ├── adapters/                # 适配器层
 │   ├── inbound/             # 入站适配器（面向 UI）
 │   │   ├── wails/           # Wails v3 桥接层（App 容器 + Services）
@@ -122,9 +123,10 @@ npm run build
 | ✅ 端口层接口 | 5 个接口定义 |
 | ✅ 共享基础设施 (AppError/Logger/EventBus) | 10 个测试通过 |
 | ✅ 设备抽象层 (Base/Mock/Factory/Manager) | 7 个测试通过 |
-| ✅ SQLite 持久化骨架 | 2 个测试通过 |
+| ✅ SQLite 持久化骨架 | 6 个测试通过 |
+| ✅ 业务用例 (测试任务调度 / PID 闭环 / Snapshot) | 10 个测试通过 |
 | ✅ Wails v3 应用壳 (App/Services/WS Hub) | 编译通过 |
-| ✅ 前端脚手架 (React+AntD+路由+主题+WS客户端) | typecheck + build + 2 测试通过 |
-| ⬜ 业务用例 (测试编排 / PID 闭环 / 报表) | 下一计划 |
+| ✅ 前端脚手架 (React+AntD+路由+主题+WS客户端) | typecheck + build + 10 测试通过 |
 | ⬜ 设备真实驱动 (Serial/Modbus/TCP) | 下一计划 |
-| ⬜ 前端完整 UI (PID调试/布点/运动控制/历史记录) | 下一计划 |
+| ⬜ 报表导出功能 (Excel/PDF) | 下一计划 |
+| ⬜ 前端 PID 调试 / 历史记录 / 系统配置页 | 下一计划 |
