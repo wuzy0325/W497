@@ -55,6 +55,8 @@ func main() {
 		Services: []application.Service{
 			application.NewService(app.DeviceService),
 			application.NewService(app.TestService),
+			application.NewService(app.ReportService),
+			application.NewService(app.EventService),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

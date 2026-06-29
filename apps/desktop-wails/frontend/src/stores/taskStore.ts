@@ -41,6 +41,8 @@ interface TaskStore {
   setEstopActive: (active: boolean) => void
   updateProgress: (progress: TaskProgress) => void
   appendEvent: (event: TaskEvent) => void
+  // 仅清空事件流，不影响进度与急停状态
+  clearEvents: () => void
   reset: () => void
 }
 
@@ -55,6 +57,7 @@ export const useTaskStore = create<TaskStore>((set) => ({
     events: [...state.events, event].slice(-MAX_EVENTS),
     updatedAt: Date.now()
   })),
+  clearEvents: () => set({ events: [], updatedAt: Date.now() }),
   reset: () => set({
     progress: undefined,
     events: [],

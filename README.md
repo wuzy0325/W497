@@ -24,32 +24,35 @@ apps/desktop-wails/
 ├── core/                    # 领域核心层
 │   ├── units/               #   强类型值对象 (Velocity/Pressure/...)
 │   ├── physics/             #   物理计算 (AirDensity / 伯努利)
-│   └── pid/                 #   位置式 PID 控制器
-├── ports/                   # 出站端口接口 (IDevice/IEventBus/IRepo/...)
+│   ├── pid/                 #   位置式 PID 控制器
+│   └── test/                #   测试任务领域模型 (Task/Point/Sample/Statistics)
+├── ports/                   # 出站端口接口 (IDevice/IEventBus/IRepo/IReportExporter/...)
 ├── application/             # 用例编排层 (测试任务调度/PID闭环/Snapshot)
 │   └── testtask/            #   测试任务用例 (Runner/UseCase/PIDLoop/Snapshot/DTO)
 ├── adapters/                # 适配器层
 │   ├── inbound/             # 入站适配器（面向 UI）
-│   │   ├── wails/           # Wails v3 桥接层（App 容器 + Services）
+│   │   ├── wails/           # Wails v3 桥接层（App 容器 + DeviceService / TestService / ReportService）
 │   │   └── wsx/             # WebSocket Hub
 │   └── outbound/            # 出站适配器（面向外部系统）
 │       ├── device/          # 设备驱动 (BaseDevice + Mock + Factory + Manager)
 │       │   └── mock/        # 设备模拟器
-│       ├── persistence/     # SQLite 持久化
+│       ├── persistence/     # SQLite 持久化（Task/PointResult/Sample/EventLog 四套仓储）
+│       ├── report/          # 报表导出（基于 excelize/v2 的 Excel 三张 Sheet）
 │       └── eventbus/        # 进程内事件总线
 ├── shared/                  # 横切基础设施 (AppError / Logger)
 ├── frontend/                # React 前端
 │   └── src/
 │       ├── app/             # 路由 / AppShell / ThemeProvider
-│       ├── features/        # 按功能切分的 7 个页面
+│       ├── features/        # 按功能切分的 7 个页面（含历史记录 / PID 曲线 / 事件流过滤）
 │       ├── shared/          # MetricCard / PlaceholderPage
-│       ├── services/        # WebSocket 客户端
-│       ├── stores/          # Zustand: theme/metric/device store
+│       ├── services/        # WebSocket 客户端 + Wails 业务服务封装（test / report）
+│       ├── stores/          # Zustand: theme/metric/device/task store
 │       └── test/            # 测试初始化
 └── docs/                    # 项目根下的 docs/ 目录
     ├── requirements/SRS-v2.md
     ├── design/Architecture-v1.md / UI-Design-v1.md  / Coding-Standards-v1.md / Design-Principles-v1.md
     └── plans/2026-06-25-脚手架与设备抽象层.md
+                  2026-06-25-业务用例与测试编排闭环.md
 ```
 
 ## 环境要求
@@ -127,6 +130,11 @@ npm run build
 | ✅ 业务用例 (测试任务调度 / PID 闭环 / Snapshot) | 10 个测试通过 |
 | ✅ Wails v3 应用壳 (App/Services/WS Hub) | 编译通过 |
 | ✅ 前端脚手架 (React+AntD+路由+主题+WS客户端) | typecheck + build + 10 测试通过 |
-| ⬜ 设备真实驱动 (Serial/Modbus/TCP) | 下一计划 |
-| ⬜ 报表导出功能 (Excel/PDF) | 下一计划 |
-| ⬜ 前端 PID 调试 / 历史记录 / 系统配置页 | 下一计划 |
+| ✅ 报表导出 (excelize/v2 三张 Sheet + ReportService) | 任务概要 / 点位明细 / 原始采样 |
+| ✅ 前端历史记录页 (列表 / 详情抽屉 / 导出按钮) | 25 个测试通过 |
+| ✅ 前端 PID 实时曲线（MotionPage 双 Y 轴折线） | recharts 渲染 vTarget/vCalc/freq/err |
+| ✅ 前端事件日志过滤（级别筛选 + 清空） | EventsPage |
+| ✅ 前端设备管理刷新（DeviceService.List 主动拉取） | DevicesPage |
+| ⬜ 设备真实驱动 (Serial/Modbus/TCP) | 暂缓 |
+| ⬜ 系统配置页 (PID 默认参数 / 稳态判据持久化) | 下一计划 |
+| ⬜ EventLog 历史查询 Wails 服务 | 下一计划 |

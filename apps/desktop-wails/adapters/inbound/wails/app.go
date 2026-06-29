@@ -18,6 +18,7 @@ import (
 	"w497/desktop-wails/adapters/outbound/device"
 	"w497/desktop-wails/adapters/outbound/eventbus"
 	"w497/desktop-wails/adapters/outbound/persistence"
+	"w497/desktop-wails/adapters/outbound/report"
 	"w497/desktop-wails/application/testtask"
 	"w497/desktop-wails/ports"
 	"w497/desktop-wails/shared/logger"
@@ -44,6 +45,8 @@ type App struct {
 	// 前端可访问的 Services
 	DeviceService *DeviceService
 	TestService   *TestService
+	ReportService *ReportService
+	EventService  *EventService
 }
 
 // NewApp 构造 App 实例（不执行启动逻辑）。
@@ -103,6 +106,19 @@ func (a *App) Startup(ctx context.Context) error {
 		Logger:  a.logger,
 	})
 	a.TestService = NewTestService(testUC, a.logger)
+
+	// 初始化报表导出服务（默认目录为用户家目录下 W497-reports）
+	a.ReportService = NewReportService(
+		taskRepo,
+		pointRepo,
+		sampleRepo,
+		report.NewExcelExporter(),
+		a.logger,
+		"",
+	)
+
+	// 初始化事件日志查询服务（持久化历史，与 WS event.log 实时流互补）
+	a.EventService = NewEventService(eventRepo, a.logger)
 
 	a.logger.Info("应用启动完成")
 	return nil

@@ -16,6 +16,9 @@ dist/
 node_modules/
 apps/desktop-wails/frontend/wailsjs/
 
+# TypeScript 编译缓存
+*.tsbuildinfo
+
 # OS
 Thumbs.db
 .DS_Store
