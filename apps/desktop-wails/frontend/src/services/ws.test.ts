@@ -21,10 +21,31 @@ describe('routeWSEnvelope', () => {
       }
     })
 
-    const state = useMetricStore.getState()
-    expect(state.vCalc).toBe(11.2)
-    expect(state.vTarget).toBe(12.5)
-    expect(state.deltaP).toBe(8.1)
+    const snap = useMetricStore.getState().snapshot
+    expect(snap.vCalc).toBe(11.2)
+    expect(snap.vTarget).toBe(12.5)
+    expect(snap.deltaP).toBe(8.1)
+  })
+
+  it('pid.debug 把误差与 P/I/D 写入 snapshot（FR-PID-06）', () => {
+    routeWSEnvelope({
+      type: 'pid.debug',
+      data: { e: 0.3, p: 0.18, i: 0.05, d: -0.01, u: 22.5 }
+    })
+
+    const snap = useMetricStore.getState().snapshot
+    expect(snap.pidError).toBe(0.3)
+    expect(snap.pidP).toBe(0.18)
+    expect(snap.pidI).toBe(0.05)
+    expect(snap.pidD).toBe(-0.01)
+    expect(snap.pidU).toBe(22.5)
+  })
+
+  it('estop.status 触发急停 store 状态切换（FR-EXC-01/02）', () => {
+    routeWSEnvelope({ type: 'estop.status', data: { active: true } })
+    expect(useTaskStore.getState().estopActive).toBe(true)
+    routeWSEnvelope({ type: 'estop.status', data: { active: false } })
+    expect(useTaskStore.getState().estopActive).toBe(false)
   })
 
   it('把 task.progress 写入任务 store', () => {

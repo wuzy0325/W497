@@ -3,10 +3,12 @@
 // 职责：
 //   - 连接 ws://127.0.0.1:{wsPort}/ws （端口由 Wails Flags 传入）
 //   - 收到消息按 type 路由到对应 store
-//   - 心跳超时 / 自动重连（指数退避，封顶 5s）
+//   - onclose 自动重连（指数退避，封顶 5s）
+//     注：当前未启用应用层 ping/pong 心跳；本地 Wails 链路 RTT 极短，
+//     连接异常会立即触发 onclose 走重连逻辑。
 import { useMetricStore, type MetricSnapshot } from '@/stores/metricStore'
 import { useDeviceStore, type DeviceStatus } from '@/stores/deviceStore'
-import { useTaskStore, type TaskEvent, type TaskProgress } from '@/stores/taskStore'
+import { useTaskStore, type TaskEvent, type TaskProgress, type TaskPointResult } from '@/stores/taskStore'
 
 /** WS 消息信封 */
 interface WSEnvelope {
@@ -105,10 +107,7 @@ function applyFields(
 export function routeWSEnvelope(env: WSEnvelope): void {
   switch (env.type) {
     case 'metric.update': {
-      const src = (env.data as { Fields?: Record<string, unknown>; fields?: Record<string, unknown> } | undefined)?.Fields
-        ?? (env.data as { Fields?: Record<string, unknown>; fields?: Record<string, unknown> } | undefined)?.fields
-        ?? (env.data as Record<string, unknown> | undefined)
-        ?? {}
+      const src = extractFields(env.data)
       applyFields(src, [
         ['pressure', 'pressure'],
         ['temperature', 'temperature'],
@@ -148,8 +147,22 @@ export function routeWSEnvelope(env: WSEnvelope): void {
         ['v_target', 'vTarget'],
         ['freq', 'freq'],
         ['output', 'outputPct'],
-        ['output_pct', 'outputPct']
+        ['output_pct', 'outputPct'],
+        ['error', 'pidError'],
+        ['e', 'pidError'],
+        ['p', 'pidP'],
+        ['i', 'pidI'],
+        ['d', 'pidD'],
+        ['u', 'pidU']
       ])
+      break
+    }
+    case 'estop.status': {
+      // FR-EXC-01/02：后端推送急停状态（active=true 表示触发中，false 表示已复位）
+      const d = env.data as { active?: boolean }
+      if (typeof d.active === 'boolean') {
+        useTaskStore.getState().setEstopActive(d.active)
+      }
       break
     }
     case 'event.log': {
@@ -175,6 +188,10 @@ function normalizeProgress(data: unknown): TaskProgress {
     Message?: string
     CurrentAngle?: number
     TargetVelocity?: number
+    TaskName?: string
+    Name?: string
+    name?: string
+    Points?: TaskPointResult[]
   }
   return {
     taskId: p.taskId ?? p.TaskID,
@@ -185,7 +202,9 @@ function normalizeProgress(data: unknown): TaskProgress {
     percent: p.percent ?? p.Percent,
     message: p.message ?? p.Message,
     currentAngle: p.currentAngle ?? p.CurrentAngle,
-    targetVelocity: p.targetVelocity ?? p.TargetVelocity
+    targetVelocity: p.targetVelocity ?? p.TargetVelocity,
+    taskName: p.taskName ?? p.TaskName ?? p.Name ?? p.name,
+    points: p.points ?? p.Points
   }
 }
 
@@ -201,4 +220,22 @@ function normalizeEvent(data: unknown): TaskEvent {
 
 function numField(v: unknown): number | undefined {
   return typeof v === 'number' ? v : undefined
+}
+
+/**
+ * 从 envelope.data 抽取字段表。
+ *
+ * 后端在不同消息格式下使用三种字段命名：
+ *   1. zap 默认大写："Fields"
+ *   2. json tag 小写："fields"
+ *   3. 扁平结构：data 本身就是字段对象
+ *
+ * 集中在此处兜底，避免散落的三连 fallback 表达式。
+ */
+function extractFields(data: unknown): Record<string, unknown> {
+  if (!data || typeof data !== 'object') return {}
+  const d = data as { Fields?: unknown; fields?: unknown }
+  if (d.Fields && typeof d.Fields === 'object') return d.Fields as Record<string, unknown>
+  if (d.fields && typeof d.fields === 'object') return d.fields as Record<string, unknown>
+  return data as Record<string, unknown>
 }

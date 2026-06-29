@@ -86,7 +86,7 @@ func (a *App) Startup(ctx context.Context) error {
 		}
 	}
 
-	a.DeviceService = NewDeviceService(a.devices, a.logger)
+	a.DeviceService = NewDeviceService(a.devices, a.bus, a.logger)
 
 	// 初始化测试任务用例层
 	taskRepo := persistence.NewTaskRepository(a.db)

@@ -127,6 +127,34 @@ func (u *UseCase) Status() ProgressDTO {
 	}
 }
 
+// SetPidGains 在线调整 PID 参数（FR-PID-03）。
+//
+// 仅在有任务运行时生效；无任务运行时直接返回 nil
+// 以便前端的"应用 PID"按钮在调试阶段不报错（参数仍由 StartTaskRequest 注入）。
+func (u *UseCase) SetPidGains(kp, ki, kd float64) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.runner == nil || u.runner.pidLoop == nil {
+		return nil
+	}
+	u.runner.pidLoop.SetGains(kp, ki, kd)
+	return nil
+}
+
+// SetControlMode 切换控制模式（FR-INV-04/05）。
+//
+// mode 仅接受 "auto" / "manual"，其它值会被规范化为 "auto"。
+// manualOutput 为 mode="manual" 时下发到变频器的频率（Hz）。
+func (u *UseCase) SetControlMode(mode string, manualOutput float64) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.runner == nil || u.runner.pidLoop == nil {
+		return fmt.Errorf("当前没有运行中的任务，无法切换控制模式")
+	}
+	u.runner.pidLoop.SetMode(mode, manualOutput)
+	return nil
+}
+
 // secondsToDuration 将秒数转换为 time.Duration。
 // 若 secs <= 0 则使用 defaultSecs 秒。
 func secondsToDuration(secs float64, defaultSecs float64) time.Duration {

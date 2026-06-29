@@ -1,8 +1,9 @@
 // W497 路由配置
 //
-// 按 UI-Design-v1 §2.3 的导航表配置 7 个一级页面。
+// 按 UI-Design-v1 §2.3 的导航表配置 7 个一级页面，统一被 ThemeProvider 包裹。
 import { createHashRouter, RouterProvider, Navigate } from 'react-router-dom'
 import { AppShell } from './AppShell'
+import { ThemeProvider } from './ThemeProvider'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { DevicesPage } from '@/features/devices/DevicesPage'
 import { PointsPage } from '@/features/points/PointsPage'
@@ -29,5 +30,9 @@ const router = createHashRouter([
 ])
 
 export function AppRouter() {
-  return <RouterProvider router={router} />
+  return (
+    <ThemeProvider>
+      <RouterProvider router={router} />
+    </ThemeProvider>
+  )
 }
