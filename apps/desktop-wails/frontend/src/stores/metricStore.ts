@@ -7,8 +7,9 @@ import { create } from 'zustand'
 /** 单次遥测快照（合并多源数据） */
 export interface MetricSnapshot {
   pressure?: number     // 大气压 Pa（前端展示时按 PRD §2.2 换算为 kPa）
-  temperature?: number  // 温度 ℃
-  humidity?: number     // 湿度 %RH
+  temperature?: number  // 温度 ℃（来自 envsensor Driver.ReadOnce）
+  humidity?: number     // 湿度 %RH（来自 envsensor Driver.ReadOnce）
+  dewpoint?: number     // 露点 ℃（来自 envsensor Driver.ReadOnce，HMP60/HMP110 派生量）
   deltaP?: number       // 差压 Pa
   vCalc?: number        // 经过气压/温度补偿后的实测风速 m/s
   vDut?: number         // 被测设备读回的风速 m/s
@@ -25,6 +26,7 @@ export interface MetricSnapshot {
   pidI?: number         // 积分项贡献
   pidD?: number         // 微分项贡献
   pidU?: number         // 控制器总输出 u
+  pidOutputHz?: number  // PID 输出频率（Hz），现场频率给定单位
 
   ts?: number           // 最近一次更新时间（毫秒）
 }

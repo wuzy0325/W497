@@ -82,6 +82,29 @@ cd apps/desktop-wails
 wails3 dev
 ```
 
+> **Windows 11 踩坑提示：webview 报 `HTTP ERROR 502`**
+>
+> Wails v3 dev 模式下，WebView2 加载 `wails.localhost` 时，`ExternalAssetHandler` 会用 **IPv4** `127.0.0.1:9245` 反向代理到 Vite dev server。若 Vite 默认绑定 `localhost`，Windows 11 会把 `localhost` 解析到 **IPv6** `[::1]`，二者协议族不一致 → 代理 dial 失败 → 浏览器渲染层显示 502。
+>
+> 现象日志：
+> ```
+> [ExternalAssetHandler] Proxy error error=dial tcp4 127.0.0.1:9245: connectex: No connection could be made...
+> TCP  [::1]:9245  LISTENING   ← Vite 只监听 IPv6
+> ```
+>
+> 解决方案（已在 [vite.config.ts](apps/desktop-wails/frontend/vite.config.ts) 中固化）：
+> ```ts
+> server: {
+>   host: '127.0.0.1',   // 显式绑定 IPv4，与 Wails 代理对齐
+>   strictPort: true
+> }
+> ```
+>
+> 排查命令：
+> ```powershell
+> netstat -ano | findstr ":9245"   # 期望看到 127.0.0.1:9245 而非 [::1]:9245
+> ```
+
 ### 4. 构建可执行文件
 ```powershell
 cd apps/desktop-wails

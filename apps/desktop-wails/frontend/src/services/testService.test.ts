@@ -14,19 +14,20 @@ import {
 const SVC_TASK = 'w497/desktop-wails/adapters/inbound/wails.TestService'
 const SVC_DEVICE = 'w497/desktop-wails/adapters/inbound/wails.DeviceService'
 
-describe('testService', () => {
-  const byName = vi.fn()
+// W497 现已统一依赖官方 @wailsio/runtime 包（参考成熟项目 daq-p1604），
+// runtimeCall 直接委托 Call.ByName，不再手搓 window.wails 探测。
+// 因此此处直接 mock @wailsio/runtime 模块本身。
+const byName = vi.hoisted(() => vi.fn())
 
+vi.mock('@wailsio/runtime', () => ({
+  Call: {
+    ByName: byName
+  }
+}))
+
+describe('testService', () => {
   beforeEach(() => {
     byName.mockReset()
-    Object.defineProperty(window, 'wails', {
-      configurable: true,
-      value: {
-        Call: {
-          ByName: byName
-        }
-      }
-    })
   })
 
   it('通过 Wails 运行时启动测试任务', async () => {

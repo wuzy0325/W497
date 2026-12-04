@@ -30,6 +30,9 @@ var pushTopics = []string{
 	"task.progress",
 	"pid.debug",
 	"event.log",
+	// 运动控制器实时状态：由 application.MotionManager.StartPolling 在 100ms 节拍下发布，
+	// 前端 motionStore 通过 subscribeMotionStatus 订阅。
+	"motion.status",
 }
 
 // Hub WebSocket 中心。
@@ -169,18 +172,28 @@ func (h *Hub) forwardLoop(ctx context.Context, topic string, ch <-chan any) {
 			if err != nil {
 				continue
 			}
-			h.broadcast(msg)
+			h.broadcast(topic, msg)
 		}
 	}
 }
 
-func (h *Hub) broadcast(msg []byte) {
+// broadcast 向所有客户端非阻塞推送消息。
+//
+// 满缓冲时丢弃当前帧以保护实时性，但对非 metric.update 主题（如 estop.status、event.log
+// 等关键事件）记录 Warn 日志，避免安全关键事件静默丢失。
+func (h *Hub) broadcast(topic string, msg []byte) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	for c := range h.clients {
 		select {
 		case c.send <- msg:
 		default:
+			// 仅对非高频主题告警，避免 metric.update 限频丢帧产生日志噪声
+			if topic != "metric.update" && h.logger != nil {
+				h.logger.Warn("WebSocket 广播丢帧：客户端 send 通道满",
+					ports.F("topic", topic),
+				)
+			}
 		}
 	}
 }

@@ -5,6 +5,7 @@
 import type { TaskPointResult } from '@/stores/taskStore'
 import type { StartTaskRequest } from '@/services/testService'
 import type { SettingsState } from '@/stores/settingsStore'
+import { semantic, withAlpha } from '@/theme/colors'
 
 export interface TaskFormValues {
   name: string
@@ -94,23 +95,49 @@ export function formatHHMMSS(ts: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
 }
 
-/** 点位色板（当前/通过/失败/运行/跳过/默认） */
+/** 点位色板（当前/通过/失败/运行/跳过/默认）—— 霓虹半透明底 + 同色前景 */
 export function pointTone(
   status?: TaskPointResult['status'],
   current?: boolean
 ): { bg: string; fg: string; border: string } {
-  if (current) return { bg: '#e6f4ff', fg: '#1677ff', border: '#1677ff' }
+  if (current) {
+    return {
+      bg: withAlpha(semantic.accent, 0.12),
+      fg: semantic.accent,
+      border: withAlpha(semantic.accent, 0.4)
+    }
+  }
   switch (status) {
     case 'pass':
-      return { bg: '#f6ffed', fg: '#389e0d', border: '#b7eb8f' }
+      return {
+        bg: withAlpha(semantic.safe, 0.12),
+        fg: semantic.safe,
+        border: withAlpha(semantic.safe, 0.4)
+      }
     case 'fail':
-      return { bg: '#fff1f0', fg: '#cf1322', border: '#ffa39e' }
+      return {
+        bg: withAlpha(semantic.danger, 0.12),
+        fg: semantic.danger,
+        border: withAlpha(semantic.danger, 0.4)
+      }
     case 'running':
-      return { bg: '#fffbe6', fg: '#d48806', border: '#ffe58f' }
+      return {
+        bg: withAlpha(semantic.warning, 0.12),
+        fg: semantic.warning,
+        border: withAlpha(semantic.warning, 0.4)
+      }
     case 'skip':
-      return { bg: '#f5f5f5', fg: '#8c8c8c', border: '#d9d9d9' }
+      return {
+        bg: withAlpha(semantic.muted, 0.12),
+        fg: semantic.muted,
+        border: withAlpha(semantic.muted, 0.3)
+      }
     default:
-      return { bg: '#fafafa', fg: '#595959', border: '#d9d9d9' }
+      return {
+        bg: 'var(--bg-muted)',
+        fg: 'var(--fg-secondary)',
+        border: 'var(--border-subtle)'
+      }
   }
 }
 

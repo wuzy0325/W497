@@ -10,6 +10,7 @@
 //   - 变频器：写命令设定 target，ReadOnce 时一阶滞后逼近 target
 //   - 运动控制器：写命令设定 targetAngle，一阶滞后逼近
 //   - DUT：根据共享差压计算真值 v_calc，再加 ±2% 偏差
+//   - 压力校验仪（cdp_calibrator）：固定 101325 Pa + 小幅噪声（仅校准用途）
 //
 // 关键设计：同一系统内所有 MockDriver 应共享同一个 Plant 实例，
 // 使变频器频率变化影响差压与 DUT 读数，实现物理联动。
@@ -109,11 +110,23 @@ func (d *Driver) ReadOnce(_ context.Context) (ports.Reading, error) {
 			v = math.Sqrt(2 * dp / 1.2)
 		}
 		r.Fields["v_dut"] = v * (1 + 0.02*(rand.Float64()-0.5))
+
+	case ports.DeviceTypeCDP:
+		// 压力校验仪仿真：标准大气压 101.325 kPa = 101325 Pa + 小幅噪声
+		// 与 cdp.Driver.ReadOnce 字段对齐：pressure(Pa) / unit(1=KPA) / raw_value
+		raw := 101.325 + 0.01*(rand.Float64()-0.5)
+		r.Fields["pressure"] = raw * 1000 // KPA → Pa
+		r.Fields["unit"] = 1               // KPA 编码
+		r.Fields["raw_value"] = raw
 	}
 	return r, nil
 }
 
 // WriteOnce 接收模拟命令。
+//
+// 支持的命令类型按设备分类：
+//   - 通用：set_freq / move_to / stop（变频器/运动控制器）
+//   - CDP 校验仪：zero_clear / cancel_zero / set_baud_rate（mock 模式 no-op）
 func (d *Driver) WriteOnce(_ context.Context, cmd ports.Command) error {
 	p := d.plant
 	p.mu.Lock()
@@ -124,6 +137,8 @@ func (d *Driver) WriteOnce(_ context.Context, cmd ports.Command) error {
 		p.targetA = cmd.Params["angle"]
 	case "stop":
 		p.target = 0
+	case "zero_clear", "cancel_zero", "set_baud_rate":
+		// CDP 命令在 mock 模式下 no-op，仅返回成功以便前端联调
 	}
 	p.mu.Unlock()
 	return nil

@@ -93,6 +93,14 @@ func (b *BaseDevice) Status() ports.DeviceStatus {
 // Subscribe 返回推送通道。
 func (b *BaseDevice) Subscribe() <-chan ports.Reading { return b.out }
 
+// RawDriver 返回底层具体驱动实例。
+//
+// 用于上层 Service 做类型断言调用协议级方法（如 CDP 的 ReadRange / ReadSoftwareVersion），
+// 这些方法不属于 device.Driver 通用接口但属于具体协议的能力。
+//
+// 调用方需自行做类型断言与 nil 检查。
+func (b *BaseDevice) RawDriver() Driver { return b.driver }
+
 // Open 连接设备并启动读循环。支持从关闭状态重新打开。
 func (b *BaseDevice) Open(ctx context.Context) error {
 	b.mu.Lock()
@@ -100,9 +108,12 @@ func (b *BaseDevice) Open(ctx context.Context) error {
 	if b.opened {
 		return nil
 	}
-	// 从关闭状态重新打开时，重建生命周期通道
-	b.stop = make(chan struct{})
-	b.stopped = make(chan struct{})
+	// 从关闭状态重新打开时，重建生命周期通道。
+	// readLoop 通过参数捕获本次通道引用，避免 Open 重建字段后旧 readLoop 读到新通道导致无法退出。
+	stop := make(chan struct{})
+	stopped := make(chan struct{})
+	b.stop = stop
+	b.stopped = stopped
 	b.status.Store(ports.StatusConnecting)
 	if err := b.driver.Connect(ctx); err != nil {
 		b.status.Store(ports.StatusError)
@@ -110,7 +121,7 @@ func (b *BaseDevice) Open(ctx context.Context) error {
 	}
 	b.status.Store(ports.StatusOnline)
 	b.opened = true
-	go b.readLoop()
+	go b.readLoop(stop, stopped)
 	return nil
 }
 
@@ -124,11 +135,15 @@ func (b *BaseDevice) Close() error {
 		return nil
 	}
 	b.opened = false
-	close(b.stop)
+	// 捕获本次 Open 设置的 stop/stopped 局部引用。
+	// 避免在 Close 等待 stopped 期间，并发的 Open 重建 b.stopped 字段导致 Close 读到新通道而立即返回。
+	stop := b.stop
+	stopped := b.stopped
+	close(stop)
 	b.mu.Unlock()
 
-	// 等待 readLoop 退出后再释放 driver。
-	<-b.stopped
+	// 等待本次 readLoop 退出后再释放 driver。
+	<-stopped
 	b.status.Store(ports.StatusDisconnected)
 	return b.driver.Disconnect()
 }
@@ -145,8 +160,11 @@ func (b *BaseDevice) Write(ctx context.Context, cmd ports.Command) error {
 
 // readLoop 独立 goroutine，按配置采样率轮询读取。
 // 读取失败仅记日志并标记 Error 状态，不退出循环。
-func (b *BaseDevice) readLoop() {
-	defer close(b.stopped)
+//
+// stop/stopped 通过参数传入（由 Open 创建），而非读取字段：
+// 避免 Open 重建 b.stop/b.stopped 字段后，旧 readLoop 读到新通道导致无法退出。
+func (b *BaseDevice) readLoop(stop, stopped chan struct{}) {
+	defer close(stopped)
 
 	// 采样率兜底：≤0 使用 2Hz。
 	rate := b.cfg.SampleRate
@@ -160,7 +178,7 @@ func (b *BaseDevice) readLoop() {
 
 	for {
 		select {
-		case <-b.stop:
+		case <-stop:
 			return
 		case <-ticker.C:
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

@@ -2,7 +2,7 @@
 //
 // 关键约束：
 //   - 右下角悬浮 fixed，z-index 最高，永不被业务面遮挡
-//   - 红色圆形 72px
+//   - 霓虹危险色圆形 72px + 同色辉光；激活时闪烁
 //   - 触发后弹出全屏半透明红色遮罩 + 复位按钮
 //   - 复位需用户二次确认（防误操作）
 import { useState } from 'react'
@@ -10,6 +10,7 @@ import { Button, Modal, Typography, message } from 'antd'
 import { ExclamationCircleOutlined } from '@ant-design/icons'
 import { useTaskStore } from '@/stores/taskStore'
 import { emergencyStop, resetEmergencyStop } from '@/services/testService'
+import { semantic, withAlpha } from '@/theme/colors'
 
 const { Title, Paragraph } = Typography
 
@@ -55,6 +56,9 @@ export function GlobalEStopButton(): JSX.Element {
     }
   }
 
+  const danger = semantic.danger
+  const dangerDark = '#7a1a26'
+
   return (
     <>
       {/* 悬浮急停按钮 */}
@@ -71,13 +75,17 @@ export function GlobalEStopButton(): JSX.Element {
           width: 72,
           height: 72,
           borderRadius: '50%',
-          border: '4px solid #fff',
-          background: estopActive ? '#7a0000' : '#cf1322',
+          border: '3px solid rgba(255, 255, 255, 0.92)',
+          background: estopActive ? dangerDark : danger,
           color: '#fff',
-          fontSize: 14,
+          fontSize: 13,
           fontWeight: 700,
+          letterSpacing: '0.04em',
           cursor: estopActive || pending ? 'not-allowed' : 'pointer',
-          boxShadow: '0 8px 24px rgba(207, 19, 34, 0.45)',
+          boxShadow: estopActive
+            ? `0 0 18px ${withAlpha(danger, 0.4)}`
+            : `0 8px 24px ${withAlpha(danger, 0.45)}, 0 0 18px ${withAlpha(danger, 0.55)}`,
+          animation: estopActive ? 'w497-blink 1s ease-in-out infinite' : 'none',
           zIndex: 9999
         }}
       >
@@ -94,17 +102,19 @@ export function GlobalEStopButton(): JSX.Element {
         centered
         width={420}
         styles={{
-          mask: { backgroundColor: 'rgba(207, 19, 34, 0.65)' },
-          content: { borderTop: '6px solid #cf1322' }
+          mask: { backgroundColor: withAlpha(danger, 0.62) },
+          content: { borderTop: `6px solid ${danger}` }
         }}
       >
-        <Title level={3} style={{ color: '#cf1322', marginTop: 0 }}>
+        <Title level={3} style={{ color: danger, marginTop: 0 }}>
           <ExclamationCircleOutlined /> 紧急停机已触发
         </Title>
         <Paragraph>
-          系统已切断变频器输出并锁定运动控制器。请排查现场异常后再点击下方按钮复位。
+          已向风机下发停止、向运动轴下发急停，并停止 PID 调频。当前点表没有运行/急停反馈点，现场是否真正停机请以 PLC 或设备面板为准。
         </Paragraph>
-        <Paragraph type="secondary">复位前需确认所有设备已恢复安全位置。</Paragraph>
+        <Paragraph type="secondary">
+          复位仅解除软件急停锁，不会自动恢复输出，也不会复位 PLC 故障。复位前需确认所有设备已恢复安全位置。
+        </Paragraph>
         <Button
           danger
           type="primary"

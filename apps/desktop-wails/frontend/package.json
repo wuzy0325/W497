@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:dev": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -13,6 +15,7 @@
   },
   "dependencies": {
     "@ant-design/icons": "^5.5.1",
+    "@wailsio/runtime": "^3.0.0-alpha.95",
     "antd": "^5.21.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

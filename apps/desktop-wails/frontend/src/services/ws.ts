@@ -9,6 +9,7 @@
 import { useMetricStore, type MetricSnapshot } from '@/stores/metricStore'
 import { useDeviceStore, type DeviceStatus } from '@/stores/deviceStore'
 import { useTaskStore, type TaskEvent, type TaskProgress, type TaskPointResult } from '@/stores/taskStore'
+import type { MotionControllerStatus } from '../shared/types/motion'
 
 /** WS 消息信封 */
 interface WSEnvelope {
@@ -33,6 +34,79 @@ interface EventPayload {
 let ws: WebSocket | null = null
 let backoff = 200
 const MAX_BACKOFF = 5000
+
+// 重连次数追踪：达到上限后停止重连，避免后端长期不可达时无限重试。
+let reconnectAttempts = 0
+const MAX_RECONNECT_ATTEMPTS = 10
+
+// ============================================================================
+// 类型守卫（type guard）：替代路由分支中的 `as` 断言，先校验结构再窄化类型
+// ============================================================================
+
+/**
+ * 判断 payload 是否为 device.status 事件结构。
+ *
+ * 仅校验为非空对象，字段存在性由调用方按需检查；
+ * 不强约束字段类型，避免后端字段增减导致误判。
+ */
+function isDeviceStatusPayload(
+  d: unknown
+): d is { id?: string; type?: string; status?: string; fields?: Record<string, number> } {
+  return typeof d === 'object' && d !== null
+}
+
+/**
+ * 判断 payload 是否为 motion.status 事件结构。
+ *
+ * 仅校验 controllers 字段存在且为数组；
+ * 数组元素的具体类型由调用方在使用处进一步窄化。
+ */
+function isMotionStatusPayload(d: unknown): d is { controllers: unknown[] } {
+  if (typeof d !== 'object' || d === null) return false
+  const obj = d as Record<string, unknown>
+  return Array.isArray(obj.controllers)
+}
+
+// motion.status 事件订阅者集合。
+//
+// 设计说明：
+//   - 与 metric.update / device.status 等直接调用 store 的路由不同，
+//     motion.status 采用 listener 模式：motionStore 在挂载时订阅、
+//     卸载时取消订阅，避免 ws.ts → motionStore 的循环依赖；
+//   - emitMotionStatus 在 routeWSEnvelope 的 'motion.status' 分支中
+//     被调用，将最新的控制器状态数组分发给所有已注册的 listener。
+const motionStatusListeners = new Set<(controllers: MotionControllerStatus[]) => void>()
+
+/**
+ * 订阅 WS motion.status 事件。
+ *
+ * @param listener 接收控制器状态数组的回调函数
+ * @returns 取消订阅函数（调用后移除该 listener），符合AttachStatusListener 返回契约
+ */
+export function subscribeMotionStatus(
+  listener: (controllers: MotionControllerStatus[]) => void
+): () => void {
+  motionStatusListeners.add(listener)
+  return () => {
+    motionStatusListeners.delete(listener)
+  }
+}
+
+/**
+ * 内部方法：将 motion.status 推送的状态数组广播给所有订阅者。
+ *
+ * 遍历 listener 集合时对每个回调进行 try/catch 隔离，
+ * 避免单个 listener 抛错影响其他订阅者收到事件。
+ */
+function emitMotionStatus(controllers: MotionControllerStatus[]): void {
+  for (const listener of motionStatusListeners) {
+    try {
+      listener(controllers)
+    } catch {
+      // 静默忽略单个 listener 异常，避免影响其他订阅者
+    }
+  }
+}
 
 /** 从 Wails Flags 获取 WS 端口；若无则用默认 9080（开发态调试用）。 */
 function getWsPort(): number {
@@ -60,7 +134,9 @@ function connect(): void {
   ws = new WebSocket(url)
 
   ws.onopen = () => {
+    // 连接成功，重置指数退避与重连计数
     backoff = 200
+    reconnectAttempts = 0
   }
   ws.onmessage = (ev: MessageEvent<string>) => {
     try {
@@ -81,6 +157,12 @@ function connect(): void {
 }
 
 function scheduleReconnect(): void {
+  // 达到最大重连次数后停止重连，避免后端长期不可达时无限重试。
+  if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+    console.warn('[ws] 已达最大重连次数，停止重连')
+    return
+  }
+  reconnectAttempts++
   const delay = backoff
   backoff = Math.min(backoff * 2, MAX_BACKOFF)
   window.setTimeout(connect, delay)
@@ -112,6 +194,7 @@ export function routeWSEnvelope(env: WSEnvelope): void {
         ['pressure', 'pressure'],
         ['temperature', 'temperature'],
         ['humidity', 'humidity'],
+        ['dewpoint', 'dewpoint'],
         ['delta_p', 'deltaP'],
         ['v_calc', 'vCalc'],
         ['v_dut', 'vDut'],
@@ -124,13 +207,26 @@ export function routeWSEnvelope(env: WSEnvelope): void {
       break
     }
     case 'device.status': {
-      const d = env.data as { id?: string; type?: string; status?: string }
-      if (d.id && d.type && d.status) {
-        useDeviceStore.getState().upsert({
-          id: d.id,
-          type: d.type,
-          status: d.status as DeviceStatus
-        })
+      // 使用 type guard 替代 as 断言：先确认 payload 为非空对象，
+      // 再按需读取字段；status 字段经 DeviceStatus 类型断言写入 store。
+      if (isDeviceStatusPayload(env.data)) {
+        const d = env.data
+        if (d.id && d.type && d.status) {
+          useDeviceStore.getState().upsert({
+            id: d.id,
+            type: d.type,
+            status: d.status as DeviceStatus
+          })
+        }
+      }
+      break
+    }
+    case 'motion.status': {
+      // 后端推送运动控制器状态数组（payload.controllers），
+      // 转发给所有通过 subscribeMotionStatus 注册的订阅者。
+      // type guard 确认 controllers 为数组后，窄化为具体状态类型传给 emit。
+      if (isMotionStatusPayload(env.data)) {
+        emitMotionStatus(env.data.controllers as MotionControllerStatus[])
       }
       break
     }
@@ -146,8 +242,8 @@ export function routeWSEnvelope(env: WSEnvelope): void {
         ['setpoint', 'vTarget'],
         ['v_target', 'vTarget'],
         ['freq', 'freq'],
-        ['output', 'outputPct'],
-        ['output_pct', 'outputPct'],
+        // PID 下发值单位是 Hz，不是百分比，不得写入 outputPct
+        ['output_hz', 'pidOutputHz'],
         ['error', 'pidError'],
         ['e', 'pidError'],
         ['p', 'pidP'],

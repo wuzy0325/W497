@@ -22,6 +22,12 @@ const (
 	DeviceTypeMotion DeviceType = "motion"
 	// DeviceTypeDUT 被测设备（提供 v_dut）。
 	DeviceTypeDUT DeviceType = "dut"
+	// DeviceTypeCDP 压力校验仪（CDP 模块式，用于校准/核验）。
+	//
+	// 与 DeviceTypePressure 区分：
+	//   - pressure 是系统差压传感器（皮托管动压，参与实时 PID 闭环，不可中断）
+	//   - cdp_calibrator 是标准压力源（仅用于校准/核验，按需读取）
+	DeviceTypeCDP DeviceType = "cdp_calibrator"
 )
 
 // DeviceStatus 设备实时状态。
@@ -44,6 +50,7 @@ const (
 //   - 变频器：freq / current / output_pct / running
 //   - 运动控制器：angle / target
 //   - DUT：v_dut
+//   - 压力校验仪（cdp_calibrator）：pressure（Pa）/ unit（1=KPA/2=MPA）/ raw_value
 type Reading struct {
 	DeviceID  string             // 设备 ID
 	Timestamp time.Time          // 采样时间戳

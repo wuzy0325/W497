@@ -1,16 +1,114 @@
-/* W497 全局样式
- *
- * 仅保留全局基础规则（reset + 字体 + body）。
- * 主题色与组件外观完全由 AntD ConfigProvider 管理，
- * 避免与 AntD token 系统重复定义而出现样式漂移。
- */
+/* ============================================================================
+ * W497 风速标定控制中心 — Cold Data Monitoring 设计系统
+ * ----------------------------------------------------------------------------
+ * 设计语言：纯黑底 + 霓虹强调（参考 Qoder Canvas Handoff 高保真原型）
+ *   - 深色为默认/主力主题（#06080E 纯黑 + #00E5A0 霓虹绿）
+ *   - 浅色为自适应变体（白底 + 降饱和霓虹绿）
+ * 本文件只承载：设计令牌、全局基础、antd 组件覆写、共享组件类。
+ * 组件局部样式仍由各组件内联 style 处理，但应优先引用下方 CSS 变量。
+ * ========================================================================== */
 
+/* ---------------------------- 1. 设计令牌 --------------------------------- */
+:root,
+:root[data-theme='dark'] {
+  /* 背景 */
+  --bg-page: #06080e;
+  --bg-surface: #0c1018;
+  --bg-muted: #111722;
+  --bg-hover: #151d2b;
+  --bg-elevated: #111722;
+
+  /* 文字 */
+  --fg-primary: #d0d8e8;
+  --fg-secondary: #6b7a94;
+  --fg-tertiary: #3d4a5e;
+
+  /* 边框 */
+  --border-subtle: #151d2b;
+  --border-strong: #1e2a3c;
+
+  /* 霓虹强调色（明暗通用） */
+  --color-primary: #00e5a0;
+  --color-accent: #00c8ff;
+  --color-magenta: #ff2d7b;
+  --color-safe: #00e5a0;
+  --color-warning: #ffb800;
+  --color-danger: #ff3355;
+  --color-info: #00c8ff;
+  --color-muted: #6b7a94;
+
+  /* 图表系列色（明暗一致，霓虹在浅底上也清晰） */
+  --chart-target: #ffb800;
+  --chart-calc: #00e5a0;
+  --chart-dut: #ff2d7b;
+  --chart-grid: #1e2a3c;
+  --chart-axis: #3d4a5e;
+  --chart-tooltip-bg: #0c1018;
+  --chart-tooltip-border: #1e2a3c;
+
+  /* 阴影 / 辉光 */
+  --shadow-card: 0 0 0 1px var(--border-subtle);
+  --shadow-elevated: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--border-strong);
+  --glow-primary: 0 0 12px rgba(0, 229, 160, 0.45);
+  --glow-danger: 0 0 16px rgba(255, 51, 85, 0.55);
+  --glow-warning: 0 0 12px rgba(255, 184, 0, 0.45);
+
+  /* 圆角 */
+  --radius-card: 3px;
+  --radius-control: 3px;
+  --radius-pill: 999px;
+
+  /* 字体 */
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'IBM Plex Mono', 'SF Mono', 'JetBrains Mono', Consolas, monospace;
+
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --bg-page: #f4f6fa;
+  --bg-surface: #ffffff;
+  --bg-muted: #f0f2f5;
+  --bg-hover: #e8ecf1;
+  --bg-elevated: #ffffff;
+
+  --fg-primary: #1a2332;
+  --fg-secondary: #5c6b80;
+  --fg-tertiary: #9ca8b8;
+
+  --border-subtle: #e8ecf2;
+  --border-strong: #d0d6e0;
+
+  /* 浅底下降饱和以保证对比度 */
+  --color-primary: #00b37e;
+  --color-accent: #0096c7;
+  --color-magenta: #e0245e;
+  --color-safe: #00b37e;
+  --color-warning: #c68a00;
+  --color-danger: #e0245e;
+  --color-info: #0096c7;
+  --color-muted: #8a96a8;
+
+  --chart-grid: #eaecf2;
+  --chart-axis: #9ca8b8;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #d0d6e0;
+
+  --shadow-card: 0 0 0 1px var(--border-subtle);
+  --shadow-elevated: 0 8px 22px rgba(20, 30, 50, 0.1), 0 0 0 1px var(--border-strong);
+  --glow-primary: 0 0 12px rgba(0, 179, 126, 0.3);
+  --glow-danger: 0 0 16px rgba(224, 36, 94, 0.4);
+  --glow-warning: 0 0 12px rgba(198, 138, 0, 0.35);
+
+  color-scheme: light;
+}
+
+/* ---------------------------- 2. 全局基础 --------------------------------- */
 *,
 *::before,
 *::after {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
 }
 
 html,
@@ -19,16 +117,477 @@ body,
   height: 100%;
 }
 
-html {
-  font-size: 14px;
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg-page);
+  color: var(--fg-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-body {
-  font-family:
-    'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Segoe UI',
-    system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
-  line-height: 1.5;
-  overflow: hidden;
+::selection {
+  background: rgba(0, 229, 160, 0.25);
+  color: var(--fg-primary);
+}
+
+a {
+  color: var(--color-accent);
+}
+
+/* ---------------------------- 3. 滚动条 ----------------------------------- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-tertiary);
+}
+
+/* ---------------------------- 4. antd 组件覆写 ---------------------------- */
+/* 使用 #root 前缀提升优先级，覆盖 antd cssinjs 默认样式；门户组件（Modal/Tooltip
+   等）由 ConfigProvider 令牌统一处理。 */
+
+/* Layout：顶栏 / 侧栏 / 内容区背景 */
+#root .ant-layout {
+  background: var(--bg-page) !important;
+}
+#root .ant-layout-header,
+#root .ant-layout-sider {
+  background: var(--bg-surface) !important;
+  border-color: var(--border-subtle) !important;
+}
+#root .ant-layout-content {
+  background: var(--bg-page) !important;
+}
+#root .ant-layout-sider {
+  border-right: 1px solid var(--border-subtle);
+}
+#root .ant-layout-header {
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
+/* Card：纯黑监控卡片，悬停轻微抬升 */
+#root .ant-card {
+  background: var(--bg-surface) !important;
+  border-color: var(--border-subtle) !important;
+  border-radius: var(--radius-card) !important;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+#root .ant-card:hover {
+  border-color: var(--border-strong) !important;
+  box-shadow: var(--shadow-elevated);
+}
+#root .ant-card-head {
+  min-height: 34px;
+  padding: 0 14px;
+  border-bottom-color: var(--border-subtle) !important;
+  background: transparent !important;
+}
+#root .ant-card-head-title {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--fg-tertiary);
+  text-transform: none;
+}
+#root .ant-card-body {
+  padding: 12px 14px !important;
+}
+#root .ant-card-bordered {
+  border-color: var(--border-subtle) !important;
+}
+
+/* Menu（侧栏导航）：霓虹高亮当前项 */
+#root .ant-menu-dark {
+  background: transparent !important;
+}
+#root .ant-menu-dark .ant-menu-item,
+#root .ant-menu-dark .ant-menu-submenu-title {
+  color: var(--fg-secondary);
+}
+#root .ant-menu-dark .ant-menu-item-selected {
+  background: rgba(0, 229, 160, 0.1) !important;
+  color: var(--color-primary) !important;
+}
+#root .ant-menu-dark .ant-menu-item-selected::after {
+  border-right-color: var(--color-primary) !important;
+}
+#root .ant-menu-dark .ant-menu-item:hover {
+  color: var(--fg-primary);
+  background: var(--bg-hover) !important;
+}
+/* 浅色菜单 */
+#root .ant-menu-light {
+  background: transparent !important;
+}
+#root .ant-menu-light .ant-menu-item-selected {
+  background: rgba(0, 179, 126, 0.1) !important;
+  color: var(--color-primary) !important;
+}
+#root .ant-menu-light .ant-menu-item-selected::after {
+  border-right-color: var(--color-primary) !important;
+}
+
+/* Button */
+#root .ant-btn-primary {
+  background: var(--color-primary) !important;
+  border-color: var(--color-primary) !important;
+  color: #03110c !important;
+  font-weight: 600;
+  box-shadow: 0 0 0 0 transparent;
+  transition: box-shadow 0.2s ease, transform 0.12s ease, filter 0.2s ease;
+}
+#root .ant-btn-primary:hover {
+  filter: brightness(1.08);
+  box-shadow: var(--glow-primary);
+}
+#root .ant-btn-primary:active {
+  transform: translateY(1px);
+}
+#root .ant-btn-default {
+  background: var(--bg-muted) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--fg-primary) !important;
+}
+#root .ant-btn-default:hover {
+  border-color: var(--color-primary) !important;
+  color: var(--color-primary) !important;
+}
+#root .ant-btn-dangerous {
+  border-color: var(--color-danger) !important;
+  color: var(--color-danger) !important;
+}
+#root .ant-btn-dangerous:hover {
+  background: rgba(255, 51, 85, 0.1) !important;
+}
+
+/* Tag：半透明霓虹底 */
+#root .ant-tag {
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  border: 1px solid transparent;
+}
+#root .ant-tag-green,
+#root .ant-tag-success {
+  color: var(--color-safe) !important;
+  background: rgba(0, 229, 160, 0.1) !important;
+  border-color: rgba(0, 229, 160, 0.3) !important;
+}
+#root .ant-tag-gold,
+#root .ant-tag-warning {
+  color: var(--color-warning) !important;
+  background: rgba(255, 184, 0, 0.1) !important;
+  border-color: rgba(255, 184, 0, 0.3) !important;
+}
+#root .ant-tag-red,
+#root .ant-tag-error {
+  color: var(--color-danger) !important;
+  background: rgba(255, 51, 85, 0.1) !important;
+  border-color: rgba(255, 51, 85, 0.3) !important;
+}
+#root .ant-tag-blue,
+#root .ant-tag-cyan {
+  color: var(--color-accent) !important;
+  background: rgba(0, 200, 255, 0.1) !important;
+  border-color: rgba(0, 200, 255, 0.3) !important;
+}
+#root .ant-tag-default {
+  color: var(--fg-secondary) !important;
+  background: var(--bg-muted) !important;
+  border-color: var(--border-strong) !important;
+}
+
+/* Progress：霓虹进度条 */
+#root .ant-progress-bg {
+  background: var(--color-primary) !important;
+}
+#root .ant-progress-status-warning .ant-progress-bg {
+  background: var(--color-warning) !important;
+}
+#root .ant-progress-status-exception .ant-progress-bg {
+  background: var(--color-danger) !important;
+}
+
+/* Segmented / InputNumber / Switch 控件底色 */
+#root .ant-segmented {
+  background: var(--bg-muted) !important;
+  border-radius: var(--radius-control);
+}
+#root .ant-segmented .ant-segmented-item-selected {
+  background: var(--bg-elevated) !important;
+  color: var(--color-primary) !important;
+  box-shadow: var(--shadow-card);
+}
+#root .ant-input-number,
+#root .ant-input {
+  background: var(--bg-muted) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--fg-primary) !important;
+  border-radius: var(--radius-control);
+}
+#root .ant-input-number-focused,
+#root .ant-input:focus,
+#root .ant-input-number:hover,
+#root .ant-input:hover {
+  border-color: var(--color-primary) !important;
+}
+#root .ant-input-number-handler-wrap {
+  background: var(--bg-muted) !important;
+}
+#root .ant-input-number-input {
+  color: var(--fg-primary) !important;
+}
+#root .ant-switch-checked {
+  background: var(--color-primary) !important;
+}
+#root .ant-switch {
+  background: var(--border-strong) !important;
+}
+
+/* Form / Table / Statistic / Divider */
+#root .ant-form-item-label > label {
+  color: var(--fg-secondary) !important;
+  font-size: 12px;
+}
+#root .ant-table {
+  background: transparent !important;
+}
+#root .ant-table-thead > tr > th {
+  background: var(--bg-muted) !important;
+  color: var(--fg-secondary) !important;
+  border-bottom-color: var(--border-strong) !important;
+  font-size: 12px;
+}
+#root .ant-table-tbody > tr > td {
+  border-bottom-color: var(--border-subtle) !important;
+  color: var(--fg-primary) !important;
+}
+#root .ant-table-tbody > tr:hover > td {
+  background: var(--bg-hover) !important;
+}
+#root .ant-statistic-content {
+  color: var(--fg-primary) !important;
+}
+#root .ant-divider {
+  border-color: var(--border-subtle) !important;
+}
+#root .ant-typography-secondary {
+  color: var(--fg-secondary) !important;
+}
+
+/* Tooltip（门户）内容由 contentStyle 内联控制；此处兜底 */
+.ant-tooltip-inner {
+  background: var(--chart-tooltip-bg) !important;
+  border: 1px solid var(--chart-tooltip-border) !important;
+  color: var(--fg-primary) !important;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.ant-tooltip-arrow::before {
+  background: var(--chart-tooltip-bg) !important;
+}
+
+/* ---------------------------- 5. 共享组件类 ------------------------------- */
+/* 数据数值：等宽 + 制表数字 + 可选辉光 */
+.metric-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--fg-primary);
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+.metric-value--lg {
+  font-size: 26px;
+  font-weight: 600;
+}
+.metric-value--md {
+  font-size: 18px;
+}
+.metric-value--sm {
+  font-size: 13px;
+}
+.metric-value--glow {
+  text-shadow: 0 0 10px currentColor;
+}
+.metric-value--primary {
+  color: var(--color-primary);
+}
+.metric-value--warning {
+  color: var(--color-warning);
+}
+.metric-value--danger {
+  color: var(--color-danger);
+}
+.metric-value--accent {
+  color: var(--color-accent);
+}
+.metric-value--muted {
+  color: var(--fg-secondary);
+}
+
+/* 标签：小写字母间距 */
+.metric-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-tertiary);
+  font-weight: 500;
+}
+
+/* 状态药丸 + 状态灯 */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  border: 1px solid transparent;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.status-dot--live {
+  animation: w497-pulse 1.6s ease-in-out infinite;
+}
+
+/* 设备标签条 */
+.device-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--radius-control);
+  background: var(--bg-muted);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg-secondary);
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+.device-tag:hover {
+  border-color: var(--border-strong);
+  color: var(--fg-primary);
+}
+.device-tag--online {
+  color: var(--color-safe);
+  border-color: rgba(0, 229, 160, 0.3);
+}
+
+/* 面板分区标题 */
+.panel-section-title {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-tertiary);
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+/* 单色时间戳 */
+.mono-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--fg-secondary);
+}
+
+/* 图例点 */
+.legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+/* 网格背景纹理（内容区微妙深空感） */
+.grid-bg {
+  background-image: linear-gradient(
+      var(--border-subtle) 1px,
+      transparent 1px
+    ),
+    linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: -1px -1px;
+}
+
+/* Dashboard 栅格行：让同行 Card 等高对齐
+   ----------------------------------------------------------------------------
+   antd Row 默认 align-items: stretch，Col 会拉伸到行高；
+   但 Col 内的 Card 不会自动撑满，需通过 flex 让 Card 填满 Col。
+   同时 Card body 用 flex 列布局，让内部面板可以按需拉伸或居中。 */
+.dashboard-grid-row.ant-row {
+  align-items: stretch;
+}
+.dashboard-grid-row > .ant-col {
+  display: flex;
+  flex-direction: column;
+}
+.dashboard-grid-row > .ant-col > .ant-card {
+  flex: 1 1 auto;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.dashboard-grid-row > .ant-col > .ant-card > .ant-card-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------------------------- 6. 动画 ------------------------------------ */
+@keyframes w497-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes w497-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* 尊重用户的减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }

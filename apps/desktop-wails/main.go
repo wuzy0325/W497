@@ -57,6 +57,14 @@ func main() {
 			application.NewService(app.TestService),
 			application.NewService(app.ReportService),
 			application.NewService(app.EventService),
+			// 运动控制器服务：暴露 MotionManager 的连接/Profile/命令等能力给前端
+			application.NewService(app.MotionService),
+			// CDP 压力校验仪服务：暴露清零/取消清零/读取测量值等能力给前端
+			application.NewService(app.CDPService),
+			// 设置服务：前后端共享 CDP 配置（前端写文件 → 后端启动读取）
+			application.NewService(app.SettingsService),
+			// 连接服务：运行时切换 CDP / 温湿度计真实/mock 驱动（无需重启应用）
+			application.NewService(app.ConnectionService),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

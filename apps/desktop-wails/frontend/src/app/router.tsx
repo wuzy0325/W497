@@ -1,6 +1,6 @@
 // W497 路由配置
 //
-// 按 UI-Design-v1 §2.3 的导航表配置 7 个一级页面，统一被 ThemeProvider 包裹。
+// 按 UI-Design-v1 §2.3 的导航表配置 9 个一级页面，统一被 ThemeProvider 包裹。
 import { createHashRouter, RouterProvider, Navigate } from 'react-router-dom'
 import { AppShell } from './AppShell'
 import { ThemeProvider } from './ThemeProvider'
@@ -11,6 +11,8 @@ import { MotionPage } from '@/features/motion/MotionPage'
 import { HistoryPage } from '@/features/history/HistoryPage'
 import { EventsPage } from '@/features/events/EventsPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
+import { CalibratorPage } from '@/features/cdp/CalibratorPage'
+import { EnvSensorPage } from '@/features/envSensor/EnvSensorPage'
 
 const router = createHashRouter([
   {
@@ -22,6 +24,10 @@ const router = createHashRouter([
       { path: 'devices', element: <DevicesPage /> },
       { path: 'points', element: <PointsPage /> },
       { path: 'motion', element: <MotionPage /> },
+      // 压力校验仪（CDP）独立页面：按需读取，不参与 100ms WS 轮询
+      { path: 'calibrator', element: <CalibratorPage /> },
+      // 温湿度计（HMP60/HMP110）独立页面：实时读数 + 历史趋势 + 连接配置
+      { path: 'env-sensor', element: <EnvSensorPage /> },
       { path: 'history', element: <HistoryPage /> },
       { path: 'events', element: <EventsPage /> },
       { path: 'settings', element: <SettingsPage /> }

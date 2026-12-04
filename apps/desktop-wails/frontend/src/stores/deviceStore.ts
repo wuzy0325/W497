@@ -10,10 +10,25 @@ export type DeviceStatus =
   | 'error'
   | 'reconnecting'
 
+/**
+ * DeviceStatus 字面量常量对象。
+ *
+ * 与 DeviceStatus 联合类型严格对齐，供 UI / 路由层比较时引用，
+ * 避免散落字符串字面量拼写错误或后续重命名遗漏。
+ */
+export const DEVICE_STATUS = {
+  DISCONNECTED: 'disconnected',
+  CONNECTING: 'connecting',
+  ONLINE: 'online',
+  ERROR: 'error',
+  RECONNECTING: 'reconnecting'
+} as const
+
 export interface DeviceRow {
   id: string
   type: string
   status: DeviceStatus
+  driver?: string
 }
 
 interface DeviceStore {

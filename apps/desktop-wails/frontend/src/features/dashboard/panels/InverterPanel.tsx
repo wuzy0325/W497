@@ -1,5 +1,5 @@
 // [D] 变频器手/自动切换（FR-INV-04/05）
-import { Button, Card, Col, InputNumber, Row, Segmented, Space, message } from 'antd'
+import { Button, Card, Col, InputNumber, Row, Segmented, Space, Typography, message } from 'antd'
 import { useState } from 'react'
 import { MetricCard } from '@/shared/MetricCard'
 import { useMetricStore } from '@/stores/metricStore'
@@ -30,45 +30,54 @@ export function InverterPanel(): JSX.Element {
 
   return (
     <Card title="变频器控制" size="small">
-      <Space size="middle" style={{ marginBottom: 12 }}>
-        <Segmented
-          disabled={pending}
-          options={[
-            { label: '自动', value: 'auto' },
-            { label: '手动', value: 'manual' }
-          ]}
-          value={mode}
-          onChange={(v) => void handleModeChange(v as ControlMode)}
-        />
+      {/* 模式切换 + 手动输出输入：用 Row/Col 让 Segmented 在 8 列宽度下占满左侧 */}
+      <Row gutter={12} align="middle" style={{ marginBottom: 12 }}>
+        <Col flex="auto">
+          <Segmented
+            block
+            disabled={pending}
+            options={[
+              { label: '自动', value: 'auto' },
+              { label: '手动', value: 'manual' }
+            ]}
+            value={mode}
+            onChange={(v) => void handleModeChange(v as ControlMode)}
+          />
+        </Col>
         {mode === 'manual' && (
-          <Space>
-            <InputNumber
-              min={0}
-              max={100}
-              step={0.5}
-              precision={1}
-              value={manualOutput}
-              onChange={(v) => setManualOutput(typeof v === 'number' ? v : 0)}
-              suffix="%"
-              style={{ width: 120 }}
-            />
-            <Button size="small" loading={pending} onClick={() => void handleModeChange('manual', manualOutput)}>
-              下发
-            </Button>
-          </Space>
+          <Col flex="none">
+            <Space>
+              <InputNumber
+                min={0}
+                max={50}
+                step={0.5}
+                precision={2}
+                value={manualOutput}
+                onChange={(v) => setManualOutput(typeof v === 'number' ? v : 0)}
+                suffix="Hz"
+                style={{ width: 110 }}
+              />
+              <Button size="small" loading={pending} onClick={() => void handleModeChange('manual', manualOutput)}>
+                下发
+              </Button>
+            </Space>
+          </Col>
         )}
-      </Space>
+      </Row>
       <Row gutter={12}>
         <Col span={8}>
-          <MetricCard label="频率" value={freq} unit="Hz" fontSize={24} />
+          <MetricCard label="频率" value={freq} unit="Hz" fontSize={26} />
         </Col>
         <Col span={8}>
-          <MetricCard label="电流" value={current} unit="A" fontSize={24} />
+          <MetricCard label="电流" value={current} unit="A" fontSize={26} />
         </Col>
         <Col span={8}>
-          <MetricCard label="输出" value={outputPct} unit="%" fontSize={24} />
+          <MetricCard label="输出" value={outputPct} unit="%" fontSize={26} />
         </Col>
       </Row>
+      <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+        电流与输出百分比现场 PLC 未提供；显示「—」表示无此数据，不代表 0。
+      </Typography.Text>
     </Card>
   )
 }

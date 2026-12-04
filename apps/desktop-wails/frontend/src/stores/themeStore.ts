@@ -14,11 +14,24 @@ interface ThemeState {
 
 const STORAGE_KEY = 'w497.theme.mode'
 
-/** 从 localStorage 读取初始主题；默认浅色 */
+/**
+ * 从 localStorage 读取初始主题。
+ * 默认深色（Cold Data Monitoring 为深色优先的设计语言，与参考原型一致）；
+ * 仅当用户此前显式选择浅色时才使用浅色。
+ *
+ * 异常容忍：
+ *   - 浏览器隐私模式 / 禁用 cookies / localStorage 配额超限时
+ *     访问 localStorage 会抛 SecurityError 或 QuotaExceededError；
+ *   - 捕获后回退默认深色主题，避免初始化阶段崩溃。
+ */
 function readInitialMode(): ThemeMode {
-  if (typeof window === 'undefined') return 'light'
-  const v = window.localStorage.getItem(STORAGE_KEY)
-  return v === 'dark' ? 'dark' : 'light'
+  if (typeof window === 'undefined') return 'dark'
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark'
+  } catch {
+    // 隐私模式 / cookies 禁用 / storage 配额超限时回退默认主题
+    return 'dark'
+  }
 }
 
 /** 全局主题 store */

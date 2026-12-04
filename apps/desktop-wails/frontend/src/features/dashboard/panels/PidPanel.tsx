@@ -12,7 +12,7 @@ export function PidPanel(): JSX.Element {
   const pidI = useMetricStore((s) => s.snapshot.pidI)
   const pidD = useMetricStore((s) => s.snapshot.pidD)
   const pidU = useMetricStore((s) => s.snapshot.pidU)
-  const outputPct = useMetricStore((s) => s.snapshot.outputPct)
+  const pidOutputHz = useMetricStore((s) => s.snapshot.pidOutputHz)
 
   const pidKp = useSettingsStore((s) => s.pidKp)
   const pidKi = useSettingsStore((s) => s.pidKi)
@@ -70,7 +70,8 @@ export function PidPanel(): JSX.Element {
         <div>
           P: {formatNumber(pidP)} ／ I: {formatNumber(pidI)} ／ D: {formatNumber(pidD)}
         </div>
-        <div>输出 u: {formatNumber(pidU ?? outputPct)}%</div>
+        <div>PID 输出: {formatNumber(pidOutputHz)} Hz</div>
+        <div>控制器 u: {formatNumber(pidU)}</div>
       </div>
     </Card>
   )

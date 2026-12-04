@@ -16,6 +16,13 @@ export default defineConfig({
       '@': path.resolve(__dirname, 'src')
     }
   },
+  // dev 模式下 Wails 的 ExternalAssetHandler 会用 tcp4 127.0.0.1 代理到 Vite。
+  // 若此处不显式绑定 IPv4，Windows 上 localhost 默认解析到 ::1 (IPv6)，
+  // 导致 Wails 代理 dial 127.0.0.1:9245 被拒，webview 报 HTTP 502。
+  server: {
+    host: '127.0.0.1',
+    strictPort: true
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true

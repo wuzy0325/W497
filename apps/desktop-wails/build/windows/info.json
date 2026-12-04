@@ -1,0 +1,15 @@
+{
+        "fixed": {
+                "file_version": "0.1.0"
+        },
+        "info": {
+                "0000": {
+                        "ProductVersion": "0.1.0",
+                        "CompanyName": "W497",
+                        "FileDescription": "风洞风速校准测试系统",
+                        "LegalCopyright": "© 2026, W497",
+                        "ProductName": "W497",
+                        "Comments": "W497 Wind Tunnel Calibration System"
+                }
+        }
+}

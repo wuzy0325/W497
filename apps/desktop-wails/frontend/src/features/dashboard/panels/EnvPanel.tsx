@@ -1,5 +1,8 @@
 // [A] 环境监测面板（PRD §2.2 + UI §3.A）
-import { Card, Col, Row } from 'antd'
+//
+// 4 项环境指标垂直均分排列：在等高布局下，每个 MetricCard 撑满 1/4 高度，
+// 视觉饱满且与右侧 VelocityPanel 高度对齐。
+import { Card } from 'antd'
 import { MetricCard } from '@/shared/MetricCard'
 import { useMetricStore } from '@/stores/metricStore'
 import { useMemo } from 'react'
@@ -21,20 +24,40 @@ export function EnvPanel(): JSX.Element {
 
   return (
     <Card title="环境监测" size="small">
-      <Row gutter={[8, 8]}>
-        <Col span={24}>
-          <MetricCard label="大气压" value={pressureKpa} unit="kPa" fontSize={22} />
-        </Col>
-        <Col span={24}>
-          <MetricCard label="温度" value={temperature} unit="°C" fontSize={22} />
-        </Col>
-        <Col span={24}>
-          <MetricCard label="湿度" value={humidity} unit="%RH" fontSize={22} />
-        </Col>
-        <Col span={24}>
-          <MetricCard label="ΔP" value={deltaP} unit="Pa" fontSize={22} />
-        </Col>
-      </Row>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, height: '100%' }}>
+        <MetricCard
+          label="大气压"
+          value={pressureKpa}
+          unit="kPa"
+          fontSize={24}
+          align="center"
+          style={{ flex: 1, height: '100%' }}
+        />
+        <MetricCard
+          label="温度"
+          value={temperature}
+          unit="°C"
+          fontSize={24}
+          align="center"
+          style={{ flex: 1, height: '100%' }}
+        />
+        <MetricCard
+          label="湿度"
+          value={humidity}
+          unit="%RH"
+          fontSize={24}
+          align="center"
+          style={{ flex: 1, height: '100%' }}
+        />
+        <MetricCard
+          label="ΔP"
+          value={deltaP}
+          unit="Pa"
+          fontSize={24}
+          align="center"
+          style={{ flex: 1, height: '100%' }}
+        />
+      </div>
     </Card>
   )
 }

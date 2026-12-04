@@ -1,0 +1,386 @@
+# 发布版本与打包说明规则
+
+本文定义在本项目执行打包、发布、生成安装包、交付构建产物时必须遵守的版本管理和变更说明规则。
+
+> 本规则移植自 AI-Workspace 工作区 `docs/runbooks/release-versioning.zh-CN.md`，已按本项目（W497 单 app 单模块、SVN trunk 主干开发、Wails v3 + React）结构适配。
+
+## 适用场景
+
+当用户提出以下任一请求时，必须加载并执行本文规则：
+
+- 打包 Wails 桌面应用
+- 构建安装包或可交付 exe
+- 发布一个测试包、验收包、现场包或正式包
+- 执行 `wails3 build` / `wails3 task package` 并准备交付产物
+- 任何包含"打包""发布""版本""安装包""交付包""release""build installer"的任务
+
+仅做本地开发验证、临时编译排错、CI 失败复现时，不要求更新版本号和变更说明，除非用户明确要求生成可交付包。
+
+## 版本归属
+
+本项目是单 app 单模块结构，所有版本相关文件集中在 `apps/desktop-wails/` 下：
+
+```text
+apps/desktop-wails/
+  build/config.yml                      # info.version（Wails v3 主版本字段）
+  build/windows/nsis/project.nsi        # INFO_PRODUCTVERSION（NSIS 安装包版本）
+  frontend/package.json                 # version（前端包版本）
+  frontend/package-lock.json            # 根包 version（如存在）
+  VERSION                               # 项目当前可交付版本（单一文本记录，首次发布时创建）
+  CHANGELOG.md                          # 项目累计变更历史（首次发布时创建）
+  releases/                             # 单次打包交付说明目录（首次发布时创建）
+    <version>.md
+    bin/                                # 归档的 installer（SVN 忽略，不入库）
+```
+
+> **注意**：本项目根目录**没有** `wails.json`（Wails v3 alpha 用 `build/config.yml` 替代）。版本字段以 `build/config.yml` 的 `info.version` 为权威源。
+
+### 版本同步文件清单（共 5 个）
+
+| # | 文件 | 字段 | 说明 |
+|---|---|---|---|
+| 1 | `apps/desktop-wails/VERSION` | 整文件 | 单一文本，仅版本号；首次发布时创建 |
+| 2 | `apps/desktop-wails/build/config.yml` | `info.version` | Wails v3 主版本字段，渲染 `build/windows/info.json` |
+| 3 | `apps/desktop-wails/frontend/package.json` | `version` | 前端包版本 |
+| 4 | `apps/desktop-wails/frontend/package-lock.json` | `packages."".version` | 根包版本（如存在 lock 文件） |
+| 5 | `apps/desktop-wails/build/windows/nsis/project.nsi` | `INFO_PRODUCTVERSION` | NSIS 安装包文件名嵌入的版本号 |
+
+如果上述文件尚未建立（VERSION/CHANGELOG.md/releases/），首次按本文规则打包时必须补齐。
+
+## 版本号规则
+
+使用 SemVer：`MAJOR.MINOR.PATCH`。
+
+| 变更类型 | 版本变化 | 示例 |
+|---|---:|---|
+| 缺陷修复 | PATCH | 修复采集停止后状态错误 |
+| 稳定性或容错改进 | PATCH | 串口断开后的错误提示和恢复逻辑 |
+| 小型 UI / 文案调整 | PATCH | 调整按钮状态、提示文案、间距 |
+| 新增用户可见能力 | MINOR | 新增导出、记录、配置、页面或工作流 |
+| 新增设备支持 | MINOR | 新增环境传感器/差压/变频器/运动控制器/DUT 型号 |
+| 兼容性数据扩展 | MINOR | CSV 增加可选列且旧文件仍可用 |
+| 不兼容变更 | MAJOR | 配置格式、数据格式、设备协议或用户工作流破坏兼容 |
+| 删除已发布功能 | MAJOR | 移除旧采集模式或旧文件格式支持 |
+
+预发布版本可使用：
+
+```text
+0.2.0-beta.1
+0.2.0-rc.1
+```
+
+如果只是重新打包完全相同代码，默认不得修改版本号；如需区分内部构建，可使用构建元数据：
+
+```text
+0.2.0+20260707.1
+```
+
+正式交付给用户或现场人员的包，优先使用普通 SemVer，不依赖构建元数据表达功能变化。
+
+## AI 打包前强制流程
+
+AI agent 在打包前必须执行以下流程：
+
+1. 确认打包类型（测试包 / 验收包 / 现场包 / 正式包）。
+2. 读取 `apps/desktop-wails/VERSION`（如存在）、`CHANGELOG.md`（如存在）、`build/config.yml`、`frontend/package.json`、`build/windows/nsis/project.nsi`。
+3. 检查自上一版本以来的相关变更（SVN log 或代码 diff）。
+4. 判断版本号应做 PATCH、MINOR、MAJOR 或预发布递增。
+5. 如果版本等级存在歧义，先向用户确认，不得擅自选择较大的版本跳跃。
+6. 更新 `apps/desktop-wails/VERSION`（首次发布时创建）。
+7. 更新 `apps/desktop-wails/build/config.yml` 的 `info.version`。
+8. 更新 `apps/desktop-wails/frontend/package.json` 的 `version`。
+9. 如果存在 `frontend/package-lock.json`，同步其中根包版本（`packages."".version`）。
+10. 更新 `apps/desktop-wails/build/windows/nsis/project.nsi` 中的 `INFO_PRODUCTVERSION`。
+11. 创建或更新 `apps/desktop-wails/releases/<version>.md` 单次打包说明，必须包含 `Install / Upgrade` 段。
+12. 清理本地遗留的 `apps/desktop-wails/build/bin/` 和上次打包遗留的 `installer/*.exe` 等中间产物。
+    - **注意**：`build/windows/wails_windows_amd64.syso`（如存在）是入库的 PE 资源段源文件，不要手动删除；如需刷新图标，执行 `wails3 task windows:generate-icons` 重新生成。
+13. 运行验证命令（见下文「验证要求」）。
+14. 用「生产构建」方式构建可执行文件（见下文「生产构建必备构建标签」）。
+15. 通过本机或现场冒烟测试启动一次新构建产物，确认 GUI 正常启动、没有 "Wails applications will not build without the correct build tags" 等明显错误。
+16. 验证通过后再执行 NSIS 等安装包封装命令。
+17. **归档 installer 到 `releases/bin/`**：详见下文「打包产物归档」。
+18. 最终回复必须包含版本号、主要变更、验证结果、产物路径（含归档路径）、是否要求用户卸载旧版本，以及归档 installer 的 SHA-256。
+
+AI agent 不得在版本号不变且无明确说明的情况下生成新的可交付包。
+
+## 生产构建必备构建标签
+
+Wails 桌面项目对外交付时，必须以「生产模式」构建二进制：
+
+- **Wails v3 项目**（本项目）：`go build` **应**传 `-tags production`，否则会进入 dev 分支，包含开发期检测和开发期 webview 行为，不应作为正式交付。
+- 同时**应**传 `-trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"` 去除调试信息、剥离符号表、隐藏控制台窗口。
+
+对 Wails v3 项目推荐的生产构建命令（Windows / amd64）：
+
+```powershell
+cd apps/desktop-wails
+go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o build/bin/W497.exe .
+```
+
+或通过 Taskfile（推荐）：
+
+```powershell
+cd apps/desktop-wails
+wails3 task package
+```
+
+`apps/desktop-wails/build/windows/Taskfile.yml` 中的 `package` 任务必须固化上述 `-tags production` 参数，不得让构建者凭记忆补传标签。
+
+任何项目交付 Wails 桌面安装包前，AI agent 必须检查：
+
+1. `build/windows/Taskfile.yml` 的 `package` 任务已经包含 `-tags production`。
+2. 前后端 Wails 版本锁定一致：Go `wails/v3` 与 npm `@wailsio/runtime` 版本组合需匹配（参考 Wails v3 release notes），不要自行替换为其他 `alpha.*` / `alpha2.*` 组合。
+3. 没有 v2 时代遗留的安装产物被混入本次发布。
+4. `frontend/bindings/` 与 backend services 一致（运行 `scripts/check-wails-bindings.ps1` 通过）。
+
+不满足上述任意一项时，AI agent 必须先修复脚本或文档，再继续打包。
+
+## CHANGELOG 格式
+
+`apps/desktop-wails/CHANGELOG.md`（首次发布时创建）使用以下格式：
+
+```md
+# Changelog
+
+## [0.2.0] - 2026-07-07
+
+### Added
+- 新增采集状态显示。
+
+### Changed
+- 调整采集页面布局，提升现场操作可读性。
+
+### Fixed
+- 修复停止采集后状态未及时恢复的问题。
+
+### Internal
+- 重构采集用例测试夹具，未改变用户行为。
+
+### Verification
+- `go test ./...`
+- `npm run typecheck`
+- `npm run build`
+- `wails3 task package`
+
+### Known Issues
+- 暂无。
+```
+
+分类规则：
+
+- `Added`：新增用户、测试人员或现场人员能感知的能力。
+- `Changed`：已有行为、界面、流程、配置的改变。
+- `Fixed`：缺陷修复。
+- `Internal`：重构、测试、构建脚本、文档等内部改动。
+- `Verification`：本次发布实际运行过的验证命令。
+- `Known Issues`：本版本已知但未解决的问题。
+
+如果某一类没有内容，可以省略；`Verification` 和 `Known Issues` 不应省略。
+
+不得使用含糊描述，例如：
+
+- "优化代码"
+- "修复若干问题"
+- "更新内容"
+- "misc fixes"
+
+应改成可追溯描述，例如：
+
+- "修复采集停止后按钮仍保持禁用的问题。"
+- "将串口连接失败提示改为包含端口号和重试建议。"
+
+## 单次发布说明格式
+
+每次可交付打包必须创建或更新：
+
+```text
+apps/desktop-wails/releases/<version>.md
+```
+
+推荐模板：
+
+```md
+# W497 风洞风速校准测试系统 v<version>
+
+Release date: YYYY-MM-DD
+Package: <artifact-name>
+
+## Summary
+
+用 1-3 句话说明本版本解决了什么问题或增加了什么能力。
+
+## User-visible Changes
+
+- 面向用户、测试人员、现场人员的变化。
+
+## Fixes
+
+- 缺陷修复。
+
+## Compatibility
+
+- 配置文件格式：兼容 / 不兼容，说明迁移方式。
+- 数据文件格式：兼容 / 不兼容，说明迁移方式。
+- 设备协议行为：无变化 / 有变化，说明影响。
+
+## Install / Upgrade
+
+- 是否需要先卸载旧版本（例如跨大版本框架迁移、安装路径或注册表项变化时必须卸载）。
+- 是否兼容覆盖安装。
+- 是否需要清理用户数据目录、WebView2 缓存目录或注册表残留。
+- 推荐的安装步骤摘要：
+  1. 关闭正在运行的旧版本。
+  2. 如需，先通过"控制面板 → 卸载"或 `Uninstall.exe` 卸载旧版本。
+  3. 运行 `W497-<version>-amd64-installer.exe`。
+  4. 启动新版本并确认 GUI 正常出现。
+
+## Verification
+
+- `<command>`: passed / failed，必要时补充原因。
+
+## Known Issues
+
+- 暂无，或列出已知限制。
+
+## Rollback
+
+- 说明是否可直接回退到上一版本，以及是否需要处理配置或数据文件。
+```
+
+## 打包产物命名
+
+可执行文件（由 `build/config.yml` 的 `info.productName` 控制，当前为 `W497`）：
+
+```text
+W497.exe
+```
+
+NSIS 安装包（由 `project.nsi` 中的 `INFO_PRODUCTVERSION` 等控制）：
+
+```text
+W497-<version>-amd64-installer.exe
+```
+
+示例：
+
+```text
+W497.exe
+W497-0.1.0-amd64-installer.exe
+```
+
+如果 Wails 默认产物名无法直接控制，最终回复和发布说明中必须记录实际产物路径。
+
+## 打包产物归档
+
+每次完成 NSIS 打包后，必须将 installer 归档到 `apps/desktop-wails/releases/bin/` 目录，便于现场人员自取和历史版本回溯。
+
+### 归档规则
+
+| 项 | 规则 |
+|---|---|
+| 归档对象 | 仅 NSIS installer（`W497-<version>-amd64-installer.exe`）；裸 exe 不归档，可随时从源码重建 |
+| 归档路径 | `apps/desktop-wails/releases/bin/`（平铺，文件名带版本号天然区分） |
+| 命名规则 | 沿用 NSIS 输出文件名，不重命名 |
+| SVN 入库 | **不入库**——`releases/bin/` 应加 `svn:ignore`，归档仅本地保留，避免仓库膨胀 |
+| 覆盖策略 | 同版本号重复打包时直接覆盖（同名文件强制替换） |
+
+### 归档命令
+
+```powershell
+cd apps/desktop-wails
+# 1. 构建 Go 生产二进制（含 -tags production）
+wails3 task package
+# 或：go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o build/bin/W497.exe .
+# 2. NSIS 打包（如未在 task package 中包含）
+makensis build/windows/installer/project.nsi
+# 3. 归档到 releases/bin/
+New-Item -ItemType Directory -Path releases/bin -Force
+Copy-Item build/bin/W497-<version>-amd64-installer.exe releases/bin/ -Force
+```
+
+### 首次配置 svn:ignore
+
+`releases/bin/` 目录首次创建后，必须设置 SVN 忽略属性，避免归档文件被误入库：
+
+```powershell
+cd apps/desktop-wails
+svn propset svn:ignore bin releases
+svn commit releases -m "chore: ignore releases/bin/ for local artifact archive"
+```
+
+若项目使用 Git，将 `releases/bin/` 加入 `.gitignore`：
+
+```text
+apps/desktop-wails/releases/bin/
+```
+
+### 验证归档结果
+
+归档完成后，最终回复必须包含：
+
+- 归档文件路径：`apps/desktop-wails/releases/bin/W497-<version>-amd64-installer.exe`
+- 文件大小（MB）
+- SHA-256（用于现场交付校验）
+
+```powershell
+Get-FileHash apps/desktop-wails/releases/bin/W497-<version>-amd64-installer.exe -Algorithm SHA256
+```
+
+## 验证要求
+
+打包前应运行 [README.md](../../README.md) 中列出的适用命令。
+
+Wails 项目的常见最低验证：
+
+```powershell
+cd apps/desktop-wails
+
+# Go module root（开发期验证，可不带 production 标签）
+go vet ./...
+go test ./...
+
+# 架构 import 方向 + Wails binding 一致性（提交前门禁）
+powershell -ExecutionPolicy Bypass -File ..\..\scripts\validate-import-direction.ps1
+powershell -ExecutionPolicy Bypass -File ..\..\scripts\check-wails-bindings.ps1 -Quiet
+
+# frontend root
+cd frontend
+npm run typecheck
+npm run build
+npm run test
+
+# Wails app root：交付构建必须带 -tags production
+cd ..
+wails3 task package
+# 或：go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o build/bin/W497.exe .
+```
+
+如果某条命令因环境缺失、硬件依赖或已知项目限制无法运行，AI 必须在发布说明和最终回复中记录：
+
+- 未运行的命令
+- 未运行原因
+- 风险影响
+- 建议补充验证
+
+## 最终回复要求
+
+打包完成后，AI 最终回复必须包含：
+
+- 项目名（W497 风洞风速校准测试系统）
+- 版本号变化，例如 `0.1.0 -> 0.2.0`
+- 版本 bump 理由
+- 主要变更摘要
+- 更新过的版本和发布说明文件
+- 实际运行的验证命令和结果
+- 打包产物路径
+- 归档 installer 的 SHA-256
+- 已知风险或未完成验证
+
+## 禁止事项
+
+- 不得跳过版本号和变更说明直接打包可交付产物。
+- 不得把依赖版本升级当作产品版本升级理由，除非它改变了产品行为或安全风险。
+- 不得编造验证结果；未运行必须明确写未运行。
+- 不得在 changelog 中写无法追溯的泛化描述。
+- 不得在版本号不变的情况下重新打包交付（如需内部构建区分，使用构建元数据 `+YYYYMMDD.N`）。
+- 不得手动删除 `build/windows/wails_windows_amd64.syso`（如存在）；图标刷新走 `wails3 task windows:generate-icons`。

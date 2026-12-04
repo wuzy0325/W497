@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	// defaultPIDPeriod PID 默认控制周期（100ms → 10Hz）。
-	defaultPIDPeriod = 100 * time.Millisecond
+	// defaultPIDPeriod PID 默认控制周期（500ms → 2Hz）。
+	// 取 PLC 侧建议的上位机读写周期 500ms，避免 10Hz 写入超过链路能力。
+	defaultPIDPeriod = 500 * time.Millisecond
 	// defaultMinFreq 变频器最小输出频率（Hz）。
 	defaultMinFreq = 0
 	// defaultMaxFreq 变频器最大输出频率（Hz）。
@@ -134,19 +135,33 @@ func (l *PIDLoop) Run(ctx context.Context) {
 				output = l.maxFreq
 			}
 
-			_ = l.inverter.Write(ctx, ports.Command{
+			if err := l.inverter.Write(ctx, ports.Command{
 				Name:   "set_freq",
 				Params: map[string]float64{"value": output},
-			})
+			}); err != nil {
+				// 写失败不得静默忽略：停止调频、请求停机并记事件，
+				// 避免链路异常时持续下发无效频率。
+				if l.bus != nil {
+					l.bus.Publish("event.log", map[string]any{
+						"ts":      time.Now().Format(time.RFC3339Nano),
+						"source":  "testtask",
+						"level":   "error",
+						"message": "PID 频率下发失败，已停止调频并请求停机",
+						"detail":  map[string]any{"error": err.Error(), "output_hz": output},
+					})
+				}
+				_ = l.stop()
+				return
+			}
 
 			if l.bus != nil {
 				l.bus.Publish("pid.debug", map[string]any{
-					"setpoint": target,
-					"feedback": feedback,
-					"error":    target - feedback,
-					"output":   output,
-					"freq":     cur.Freq,
-					"mode":     mode,
+					"setpoint":  target,
+					"feedback":  feedback,
+					"error":     target - feedback,
+					"output_hz": output,
+					"freq":      cur.Freq,
+					"mode":      mode,
 				})
 				l.bus.Publish("metric.update", map[string]any{
 					"fields": map[string]float64{

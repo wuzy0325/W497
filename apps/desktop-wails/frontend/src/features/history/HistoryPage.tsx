@@ -291,7 +291,7 @@ function DetailContent({
       key: 'passed',
       width: 80,
       render: (b: boolean) => (
-        <Tag color={b ? 'green' : 'red'}>{b ? '合格' : '不合格'}</Tag>
+        <Tag color={b ? 'success' : 'error'}>{b ? '合格' : '不合格'}</Tag>
       )
     }
   ]
@@ -348,20 +348,20 @@ function DetailContent({
   )
 }
 
-// ====== 公共工具：状态颜色映射 ======
+// ====== 公共工具：状态颜色映射（与项目其它页面 Tag 语义色统一） ======
 
 function statusColor(s: string): string {
   switch (s) {
     case 'completed':
-      return 'green'
+      return 'success'
     case 'running':
-      return 'blue'
+      return 'processing'
     case 'paused':
-      return 'gold'
+      return 'warning'
     case 'aborted':
-      return 'orange'
+      return 'warning'
     case 'failed':
-      return 'red'
+      return 'error'
     default:
       return 'default'
   }
@@ -370,9 +370,9 @@ function statusColor(s: string): string {
 function conclusionColor(c: string): string {
   switch (c) {
     case 'pass':
-      return 'green'
+      return 'success'
     case 'fail':
-      return 'red'
+      return 'error'
     default:
       return 'default'
   }

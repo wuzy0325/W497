@@ -3,35 +3,13 @@
 // 展示所有设备的当前状态。状态来源：
 //   1. 后端 device.status 事件实时推送（deviceStore）
 //   2. 手动"刷新"按钮调用 DeviceService.List 主动拉一遍最新状态
-import { Button, Card, Col, Row, Space, Table, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Col, Row, Space, Table, Tag, Typography, message } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { useCallback, useState } from 'react'
-import { useDeviceStore, type DeviceRow, type DeviceStatus } from '@/stores/deviceStore'
-
-interface WailsRuntimeCall {
-  ByName: <T>(name: string, ...args: unknown[]) => Promise<T>
-}
-
-interface DeviceDTO {
-  id: string
-  type: string
-  status: string
-}
-
-// 直接获取 Wails 运行时调用入口（与其它 service 一致）
-function runtimeCall(): WailsRuntimeCall {
-  const candidates: Array<WailsRuntimeCall | undefined> = [
-    (window as { wails?: { Call?: WailsRuntimeCall } }).wails?.Call,
-    (window as { _wails?: { Call?: WailsRuntimeCall } })._wails?.Call
-  ]
-  for (const c of candidates) {
-    if (c) return c
-  }
-  throw new Error('Wails 运行时未就绪')
-}
-
-const SVC_DEVICE = 'w497/desktop-wails/adapters/inbound/wails.DeviceService'
+import { isWailsReady } from '@/shared/wailsRuntime'
+import { useDeviceStore, type DeviceRow } from '@/stores/deviceStore'
+import { fetchDeviceRows } from '@/services/deviceService'
 
 const statusTone: Record<string, string> = {
   online: 'success',
@@ -46,7 +24,8 @@ const typeLabel: Record<string, string> = {
   env_sensor: '温湿度计',
   dut: '被测风速设备',
   pressure: '压力传感器',
-  inverter: '变频器'
+  inverter: '变频器',
+  cdp_calibrator: '压力校验仪'
 }
 
 export function DevicesPage(): JSX.Element {
@@ -56,23 +35,25 @@ export function DevicesPage(): JSX.Element {
 
   // 手动拉取设备列表（FR-DEV-04 调试路径）
   const handleRefresh = useCallback(async () => {
+    if (!isWailsReady()) {
+      void message.warning(
+        '当前不在 Wails 运行时中，无法读取设备列表。请用 `task dev` 启动桌面应用后重试。'
+      )
+      return
+    }
     setLoading(true)
     try {
-      const list = await runtimeCall().ByName<DeviceDTO[]>(`${SVC_DEVICE}.List`)
-      setList(
-        list.map((d) => ({
-          id: d.id,
-          type: d.type,
-          status: (d.status as DeviceStatus) ?? 'disconnected'
-        }))
-      )
-      void message.success(`已刷新 ${list.length} 个设备`)
+      const rows = await fetchDeviceRows()
+      setList(rows)
+      void message.success(`已刷新 ${rows.length} 个设备`)
     } catch (err) {
       void message.error(`刷新失败：${(err as Error).message}`)
     } finally {
       setLoading(false)
     }
   }, [setList])
+
+  const wailsReady = isWailsReady()
 
   const columns: ColumnsType<DeviceRow> = [
     {
@@ -93,6 +74,17 @@ export function DevicesPage(): JSX.Element {
       dataIndex: 'status',
       key: 'status',
       render: (s: string) => <Tag color={statusTone[s] ?? 'default'}>{s}</Tag>
+    },
+    {
+      title: '来源',
+      dataIndex: 'driver',
+      key: 'driver',
+      width: 140,
+      render: (driver: string | undefined) => {
+        if (!driver) return <Tag>未知</Tag>
+        if (driver === 'mock') return <Tag>模拟</Tag>
+        return <Tag color="blue">真实·{driver === 'plc_inverter' ? 'PLC' : driver}</Tag>
+      }
     }
   ]
 
@@ -114,6 +106,16 @@ export function DevicesPage(): JSX.Element {
           </Button>
         </Space>
       </Col>
+      {!wailsReady && (
+        <Col span={24}>
+          <Alert
+            type="warning"
+            showIcon
+            message="未检测到 Wails 运行时"
+            description="当前页面未在 Wails 桌面窗口中运行，设备列表无法从后端读取。请通过 `task dev` 启动桌面应用（或运行构建出的 w497-app.exe）后使用本页面。"
+          />
+        </Col>
+      )}
       <Col span={24}>
         <Card size="small">
           <Table<DeviceRow>
