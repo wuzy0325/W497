@@ -1,10 +1,10 @@
 {
         "fixed": {
-                "file_version": "0.1.0"
+                "file_version": "0.2.4"
         },
         "info": {
                 "0000": {
-                        "ProductVersion": "0.1.0",
+                        "ProductVersion": "0.2.4",
                         "CompanyName": "W497",
                         "FileDescription": "风洞风速校准测试系统",
                         "LegalCopyright": "© 2026, W497",

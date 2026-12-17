@@ -25,7 +25,8 @@ const typeLabel: Record<string, string> = {
   dut: '被测风速设备',
   pressure: '压力传感器',
   inverter: '变频器',
-  cdp_calibrator: '压力校验仪'
+  cdp_calibrator: '压力校验仪',
+  pressure_scanner: '压力扫描阀'
 }
 
 export function DevicesPage(): JSX.Element {

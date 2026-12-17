@@ -39,12 +39,12 @@ import (
 //   - 本结构体不包含任何领域业务逻辑
 //   - 所有 Service 通过构造函数注入依赖
 type App struct {
-	logger    ports.ILogger
-	bus       ports.IEventBus
-	db        *sql.DB
-	devices   *device.Manager
-	factory   ports.IDeviceFactory
-	dbPath    string
+	logger  ports.ILogger
+	bus     ports.IEventBus
+	db      *sql.DB
+	devices *device.Manager
+	factory ports.IDeviceFactory
+	dbPath  string
 
 	// 前端可访问的 Services
 	DeviceService *DeviceService
@@ -59,7 +59,10 @@ type App struct {
 	// CDP 压力校验仪（仅按需读取，不参与 100ms WS 轮询）
 	CDPService *CDPService
 
-	// 设置服务：前后端共享 CDP 配置（写文件 + 启动读取）
+	// DAQ-P-1604 压力扫描阀（前端轮询快照 + 置零/切单位/设备发现）
+	P1604Service *P1604Service
+
+	// 设置服务：前后端共享 CDP / 温湿度计 / 压力扫描阀配置（写文件 + 启动读取）
 	SettingsService *SettingsService
 
 	// 连接服务：运行时切换 CDP / 温湿度计真实/mock 驱动（无需重启应用）
@@ -137,6 +140,18 @@ func (a *App) Startup(ctx context.Context) error {
 		ports.F("slaveId", envCfg.EnvSlaveId),
 		ports.F("deviceId", envCfg.EnvDeviceId))
 
+	// 读取压力扫描阀（DAQ-P-1604）配置（与 CDP/温湿度计同模式：失败回退默认值，不阻塞启动）
+	p1604Cfg, err := a.SettingsService.LoadP1604Config()
+	if err != nil {
+		a.logger.Warn("压力扫描阀配置文件读取失败，使用默认值", ports.F("err", err.Error()))
+		p1604Cfg = DefaultP1604SettingsConfig()
+	}
+	a.logger.Info("压力扫描阀配置已加载",
+		ports.F("autoConnect", p1604Cfg.P1604AutoConnect),
+		ports.F("host", p1604Cfg.P1604Host),
+		ports.F("port", p1604Cfg.P1604Port),
+		ports.F("deviceId", p1604Cfg.P1604DeviceId))
+
 	if os.Getenv("W497_REAL_DEVICES") == "1" {
 		if err := a.registerRealDevices(ctx); err != nil {
 			return fmt.Errorf("真实设备注册失败: %w", err)
@@ -160,6 +175,11 @@ func (a *App) Startup(ctx context.Context) error {
 	// 行为对齐（避免 mock 数据误导用户以为已连接，用户可到温湿度计页面点"立即连接"重试）。
 	if err := a.registerEnvSensorDevice(ctx, envCfg); err != nil {
 		a.logger.Warn("温湿度计设备注册失败", ports.F("err", err.Error()))
+	}
+
+	// 压力扫描阀独立注册：与 CDP/温湿度计同模式，依据 p1604-settings.json 选真实/mock 驱动。
+	if err := a.registerP1604Device(ctx, p1604Cfg); err != nil {
+		a.logger.Warn("压力扫描阀设备注册失败", ports.F("err", err.Error()))
 	}
 
 	a.DeviceService = NewDeviceService(a.devices, a.bus, a.logger)
@@ -217,6 +237,9 @@ func (a *App) Startup(ctx context.Context) error {
 	// 初始化 CDP 压力校验仪 Service（仅按需读取，不参与周期轮询）
 	// 复用 device.Manager，前端通过 CDPService.CDPReadMeasurement 等方法按需拉取
 	a.CDPService = NewCDPService(a.devices, a.logger)
+
+	// 初始化 DAQ-P-1604 压力扫描阀 Service（前端按需轮询 18 通道快照 + 置零/切单位/发现）
+	a.P1604Service = NewP1604Service(a.devices, a.logger)
 
 	// 初始化运行时连接切换 Service：暴露 EnvSensorConnect/Disconnect + CDPConnect/Disconnect
 	// 给前端，让用户在修改串口/从站/波特率后无需重启应用即可切换真实/mock 驱动。
@@ -415,4 +438,36 @@ func (a *App) registerEnvSensorDevice(ctx context.Context, envCfg EnvSensorSetti
 		SampleRate: 2,
 	}
 	return a.devices.Register(ctx, cfg)
+}
+
+// registerP1604Device 根据压力扫描阀配置文件决定注册真实驱动还是 mock 驱动。
+//
+// 行为对齐 registerCDPDevice / registerEnvSensorDevice：
+//   - p1604Cfg.P1604AutoConnect=true 时尝试注册真实 p1604 驱动（TCP 握手 + 启动数据流）；
+//     失败时**不回退 mock**，保持未连接状态并返回错误；
+//   - p1604Cfg.P1604AutoConnect=false 时直接注册 mock 驱动（无硬件联调场景）；
+//   - ID 冲突或注册失败返回错误，由调用方决定是否阻塞（本场景仅记日志）。
+func (a *App) registerP1604Device(ctx context.Context, cfg P1604SettingsConfig) error {
+	if _, exists := a.devices.Get(cfg.P1604DeviceId); exists {
+		return fmt.Errorf("压力扫描阀设备 ID 已被占用: %s", cfg.P1604DeviceId)
+	}
+
+	if cfg.P1604AutoConnect {
+		realCfg := buildP1604DeviceConfig(
+			cfg.P1604DeviceId, "p1604", cfg.P1604Host,
+			cfg.P1604Port, cfg.P1604SamplePeriodMs, cfg.P1604Unit)
+		if err := a.devices.Register(ctx, realCfg); err != nil {
+			a.logger.Warn("真实压力扫描阀驱动注册失败，保持未连接状态",
+				ports.F("err", err.Error()),
+				ports.F("host", cfg.P1604Host),
+				ports.F("port", cfg.P1604Port))
+			return fmt.Errorf("真实压力扫描阀驱动注册失败: %w", err)
+		}
+		a.logger.Info("已注册真实压力扫描阀驱动",
+			ports.F("host", cfg.P1604Host),
+			ports.F("port", cfg.P1604Port))
+		return nil
+	}
+
+	return a.devices.Register(ctx, buildP1604DeviceConfig(cfg.P1604DeviceId, "mock", "", 0, 0, ""))
 }

@@ -408,15 +408,37 @@ func (m *MotionManager) StatusAll(ctx context.Context) []ports.ControllerStatus 
 	out := make([]ports.ControllerStatus, 0, len(results))
 	for _, r := range results {
 		if r.err != nil {
-			// 失败时复用上次快照，填充 LastError 字段。
+			// 失败时复用上次快照的轴数据并填充 LastError，
+			// 但连接/急停等控制状态始终以控制器返回的快照为准，
+			// 防止控制器已断开却沿用旧快照的 Connected=true。
 			last := m.findLastStatus(ids[r.index])
-			last.LastError = r.err.Error()
-			out = append(out, last)
+			out = append(out, mergeStatusErrorSnapshot(last, r.status, r.err))
 			continue
 		}
 		out = append(out, r.status)
 	}
 	return out
+}
+
+// mergeStatusErrorSnapshot 合并「上次成功快照」与「本次 Status 返回的错误快照」。
+//
+// 轴数据沿用上次成功快照，避免通信异常时位置清零抖动；
+// 连接/急停状态以本次返回快照为准（即使返回零值状态也视为已断开）；
+// ID/Name/Type 仅在本次快照非空时覆盖，保留上次元信息。
+func mergeStatusErrorSnapshot(
+	last ports.ControllerStatus,
+	returned ports.ControllerStatus,
+	err error,
+) ports.ControllerStatus {
+	if returned.ID != "" {
+		last.ID = returned.ID
+		last.Name = returned.Name
+		last.Type = returned.Type
+	}
+	last.Connected = returned.Connected
+	last.EmergencyStopped = returned.EmergencyStopped
+	last.LastError = err.Error()
+	return last
 }
 
 // findLastStatus 在 lastSnapshot 中查找指定 ID 的上次状态。

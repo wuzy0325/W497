@@ -28,6 +28,11 @@ const (
 	//   - pressure 是系统差压传感器（皮托管动压，参与实时 PID 闭环，不可中断）
 	//   - cdp_calibrator 是标准压力源（仅用于校准/核验，按需读取）
 	DeviceTypeCDP DeviceType = "cdp_calibrator"
+	// DeviceTypePressureScanner 压力扫描阀（DAQ-P-1604，16 路压力 + 大气压 + 大气温）。
+	//
+	// 与 DeviceTypePressure 区分：pressure 是单路系统差压传感器（参与 PID 闭环），
+	// pressure_scanner 是多通道压力扫描阀（独立监测页面，不参与主测试闭环）。
+	DeviceTypePressureScanner DeviceType = "pressure_scanner"
 )
 
 // DeviceStatus 设备实时状态。
@@ -51,6 +56,8 @@ const (
 //   - 运动控制器：angle / target
 //   - DUT：v_dut
 //   - 压力校验仪（cdp_calibrator）：pressure（Pa）/ unit（1=KPA/2=MPA）/ raw_value
+//   - 压力扫描阀（pressure_scanner）：ch1..ch16 / atm_pressure（Pa）/ atm_temperature（°C）
+//     / env_pressure（Pa，主仪表盘大气压，取 CH1 换算）
 type Reading struct {
 	DeviceID  string             // 设备 ID
 	Timestamp time.Time          // 采样时间戳

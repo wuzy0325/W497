@@ -1,20 +1,22 @@
 // settingsStore 单元测试（SubTask 20.6 / Task 16.8）
 //
-// 验证 settingsStore 新增的运动控制全局参数字段、CDP 压力校验仪配置字段与温湿度计配置字段：
+// 验证 settingsStore 新增的运动控制全局参数字段、CDP 压力校验仪配置字段、
+// 温湿度计配置字段与压力扫描阀（DAQ-P-1604）配置字段：
 //   - 运动控制：motionDefaultJogStep / motionDefaultSpeed / motionEstopConfirm
 //   - CDP：cdpDeviceId / cdpPort / cdpAddress / cdpBaudRate / cdpAutoConnect
 //   - 温湿度计：envDeviceId / envPort / envSlaveId / envBaudRate / envAutoConnect
+//   - 压力扫描阀：p1604DeviceId / p1604Host / p1604Port / p1604SamplePeriodMs / p1604Unit / p1604AutoConnect
 //
 // 覆盖默认值、update/reset 行为，以及 zustand persist 的：
 //   - partialize 仅持久化数据字段（不含方法）；
 //   - localStorage 写入包含新增字段；
-//   - 版本号升级至 4（新增温湿度计字段后的迁移标记）。
+//   - 版本号升级至 5（新增压力扫描阀字段后的迁移标记）。
 //
 // 测试环境：jsdom + setup.ts 已注入同步 localStorage mock（Map 后端），
 // 因此可直接使用 localStorage API，无需额外 mock。
 //
-// 注：update 方法在 patch 含 cdp* / env* 字段时会异步调用 settingsService 的
-// saveCDPConfig / saveEnvSensorConfig 同步磁盘文件。
+// 注：update 方法在 patch 含 cdp* / env* / p1604* 字段时会异步调用 settingsService 的
+// saveCDPConfig / saveEnvSensorConfig / saveP1604Config 同步磁盘文件。
 // 本测试已 vi.mock 该模块避免 Wails 运行时报错。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSettingsStore } from './settingsStore'
@@ -22,7 +24,8 @@ import { useSettingsStore } from './settingsStore'
 // Mock settingsService 的磁盘同步方法为 noop，避免测试环境无 Wails 运行时
 vi.mock('../services/settingsService', () => ({
   saveCDPConfig: vi.fn().mockResolvedValue(undefined),
-  saveEnvSensorConfig: vi.fn().mockResolvedValue(undefined)
+  saveEnvSensorConfig: vi.fn().mockResolvedValue(undefined),
+  saveP1604Config: vi.fn().mockResolvedValue(undefined)
 }))
 
 // zustand persist 写入 localStorage 的 key（与 settingsStore.ts 保持一致）
@@ -113,11 +116,11 @@ describe('useSettingsStore - 运动控制全局参数持久化', () => {
     expect(parsed.state.motionEstopConfirm).toBe(false)
   })
 
-  it('persist 版本号为 4（新增温湿度计字段后升级）', () => {
+  it('persist 版本号为 5（新增压力扫描阀字段后升级）', () => {
     // 触发写入以获取持久化负载
     useSettingsStore.getState().update({ motionDefaultJogStep: 2 })
     const parsed = readPersisted()
-    expect(parsed.version).toBe(4)
+    expect(parsed.version).toBe(5)
   })
 
   it('CDP 字段默认值正确：cdpDeviceId=cdp-1, cdpPort=COM8, cdpAddress=001, cdpBaudRate=4800, cdpAutoConnect=false', () => {
@@ -206,5 +209,54 @@ describe('useSettingsStore - 运动控制全局参数持久化', () => {
     expect(state.envSlaveId).toBe(240)
     expect(state.envBaudRate).toBe(19200)
     expect(state.envAutoConnect).toBe(false)
+  })
+
+  it('压力扫描阀字段默认值正确：p1604DeviceId=p1604-1, host=192.168.3.101, port=9000, period=100, unit=psi, autoConnect=false', () => {
+    const state = useSettingsStore.getState()
+    expect(state.p1604DeviceId).toBe('p1604-1')
+    expect(state.p1604Host).toBe('192.168.3.101')
+    expect(state.p1604Port).toBe(9000)
+    expect(state.p1604SamplePeriodMs).toBe(100)
+    expect(state.p1604Unit).toBe('psi')
+    expect(state.p1604AutoConnect).toBe(false)
+  })
+
+  it('update 更新压力扫描阀字段值后 partialize 同步写入 localStorage', () => {
+    useSettingsStore.getState().update({
+      p1604DeviceId: 'p1604-2',
+      p1604Host: '192.168.3.102',
+      p1604Port: 9100,
+      p1604SamplePeriodMs: 20,
+      p1604Unit: 'kPa',
+      p1604AutoConnect: true
+    })
+
+    const parsed = readPersisted()
+    expect(parsed.state.p1604DeviceId).toBe('p1604-2')
+    expect(parsed.state.p1604Host).toBe('192.168.3.102')
+    expect(parsed.state.p1604Port).toBe(9100)
+    expect(parsed.state.p1604SamplePeriodMs).toBe(20)
+    expect(parsed.state.p1604Unit).toBe('kPa')
+    expect(parsed.state.p1604AutoConnect).toBe(true)
+  })
+
+  it('reset 恢复压力扫描阀字段为默认值', () => {
+    useSettingsStore.getState().update({
+      p1604DeviceId: 'p1604-2',
+      p1604Host: '192.168.3.102',
+      p1604Port: 9100,
+      p1604SamplePeriodMs: 20,
+      p1604Unit: 'kPa',
+      p1604AutoConnect: true
+    })
+    useSettingsStore.getState().reset()
+
+    const state = useSettingsStore.getState()
+    expect(state.p1604DeviceId).toBe('p1604-1')
+    expect(state.p1604Host).toBe('192.168.3.101')
+    expect(state.p1604Port).toBe(9000)
+    expect(state.p1604SamplePeriodMs).toBe(100)
+    expect(state.p1604Unit).toBe('psi')
+    expect(state.p1604AutoConnect).toBe(false)
   })
 })

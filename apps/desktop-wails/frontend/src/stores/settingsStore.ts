@@ -18,10 +18,23 @@
 //     将配置同步到磁盘文件 %APPDATA%/W497/env-sensor-settings.json；
 //   - 后端 App.Startup 启动时读取该文件，按 envAutoConnect 决定注册真实/mock env_sensor；
 //   - 失败处理与 CDP 一致：不回滚 store 状态，弹 message.error 提示用户。
+//
+// 压力扫描阀（DAQ-P-1604）配置同步（对齐 CDP/env 模式）：
+//   - update 方法在 patch 包含 p1604* 字段时，异步调用 settingsService.saveP1604Config
+//     将配置同步到磁盘文件 %APPDATA%/W497/p1604-settings.json；
+//   - 后端 App.Startup 启动时读取该文件，按 p1604AutoConnect 决定注册真实/mock p1604。
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { message } from 'antd'
 import * as settingsService from '../services/settingsService'
+import {
+  P1604_DEFAULT_DEVICE_ID,
+  P1604_DEFAULT_HOST,
+  P1604_DEFAULT_PORT,
+  P1604_DEFAULT_SAMPLE_PERIOD_MS,
+  P1604_DEFAULT_UNIT,
+  type P1604PressureUnit
+} from '../shared/types/p1604'
 
 export interface SettingsState {
   // 稳态判定（FR-AUTO-05/06/07）
@@ -57,6 +70,14 @@ export interface SettingsState {
   envBaudRate: number         // 波特率（默认 19200）
   envAutoConnect: boolean     // 启动时是否自动注册真实驱动（false 时注册 mock）
 
+  // 压力扫描阀（DAQ-P-1604）配置（对齐 CDP/env 模式）
+  p1604DeviceId: string              // 设备 ID（默认 'p1604-1'）
+  p1604Host: string                  // 设备 IP（默认 '192.168.3.101'）
+  p1604Port: number                  // TCP 端口（默认 9000）
+  p1604SamplePeriodMs: number        // 数据流采样周期 ms（默认 100）
+  p1604Unit: P1604PressureUnit       // 压力单位（默认 'psi'）
+  p1604AutoConnect: boolean          // 启动时是否自动注册真实驱动（false 时注册 mock）
+
   update: (patch: Partial<SettingsState>) => void
   reset: () => void
 }
@@ -87,8 +108,66 @@ const DEFAULTS = {
   envPort: 'COM11',
   envSlaveId: 240,
   envBaudRate: 19200,
-  envAutoConnect: false        // 默认 mock 模式，避免无设备时启动报错
+  envAutoConnect: false,       // 默认 mock 模式，避免无设备时启动报错
+  // 压力扫描阀（DAQ-P-1604）默认值（复用 shared/types/p1604 常量，与后端 p1604.Default* 对齐）
+  p1604DeviceId: P1604_DEFAULT_DEVICE_ID,
+  p1604Host: P1604_DEFAULT_HOST,
+  p1604Port: P1604_DEFAULT_PORT,
+  p1604SamplePeriodMs: P1604_DEFAULT_SAMPLE_PERIOD_MS,
+  p1604Unit: P1604_DEFAULT_UNIT as P1604PressureUnit,
+  p1604AutoConnect: false      // 默认 mock 模式，避免无设备时启动报错
 }
+
+/** 配置字段变更后需要异步同步到磁盘的配置分组描述。 */
+interface DiskSyncSpec {
+  /** 字段前缀（patch key 以该前缀开头即触发同步）。 */
+  prefix: string
+  /** 日志与错误提示中的配置名称。 */
+  label: string
+  /** 将当前完整 store 状态写入后端配置文件。 */
+  save: (state: SettingsState) => Promise<void>
+}
+
+/** 磁盘同步配置分组：CDP / 温湿度计 / 压力扫描阀（顺序与原实现一致）。 */
+const DISK_SYNCS: DiskSyncSpec[] = [
+  {
+    prefix: 'cdp',
+    label: 'CDP 配置',
+    save: (s) =>
+      settingsService.saveCDPConfig({
+        cdpDeviceId: s.cdpDeviceId,
+        cdpPort: s.cdpPort,
+        cdpAddress: s.cdpAddress,
+        cdpBaudRate: s.cdpBaudRate,
+        cdpAutoConnect: s.cdpAutoConnect
+      })
+  },
+  {
+    prefix: 'env',
+    label: '温湿度计配置',
+    save: (s) =>
+      settingsService.saveEnvSensorConfig({
+        envDeviceId: s.envDeviceId,
+        envPort: s.envPort,
+        envSlaveId: s.envSlaveId,
+        envBaudRate: s.envBaudRate,
+        envAutoConnect: s.envAutoConnect
+      })
+  },
+  {
+    prefix: 'p1604',
+    label: '压力扫描阀配置',
+    save: (s) =>
+      settingsService.saveP1604Config({
+        p1604DeviceId: s.p1604DeviceId,
+        p1604Host: s.p1604Host,
+        p1604Port: s.p1604Port,
+        p1604SamplePeriodMs: s.p1604SamplePeriodMs,
+        p1604Unit: s.p1604Unit,
+        p1604AutoConnect: s.p1604AutoConnect
+      })
+  }
+]
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
@@ -96,44 +175,20 @@ export const useSettingsStore = create<SettingsState>()(
       ...DEFAULTS,
       update: (patch) => {
         set((s) => ({ ...s, ...patch }))
-        // 若 patch 包含任一 cdp* 字段，异步同步到磁盘文件，
-        // 供后端 App.Startup 下次启动时读取并按 cdpAutoConnect 注册真实/mock CDP 设备
-        const hasCDPFields = Object.keys(patch).some((k) => k.startsWith('cdp'))
-        if (hasCDPFields) {
-          const s = get()
-          void settingsService
-            .saveCDPConfig({
-              cdpDeviceId: s.cdpDeviceId,
-              cdpPort: s.cdpPort,
-              cdpAddress: s.cdpAddress,
-              cdpBaudRate: s.cdpBaudRate,
-              cdpAutoConnect: s.cdpAutoConnect
-            })
-            .catch((err) => {
-              // 同步失败不回滚 store 状态（前端 UI 立即生效，磁盘文件下次再同步），
-              // 但必须弹 message.error 让用户感知——原实现仅 console.warn 会被吞掉，
-              // 导致用户以为保存成功但文件根本没写，下次重启配置丢失。
-              console.error('[settingsStore] CDP 配置同步到磁盘失败', err)
-              void message.error(`CDP 配置保存到磁盘失败：${err instanceof Error ? err.message : String(err)}`)
-            })
-        }
-        // 温湿度计配置同步（与 CDP 同模式）
-        const hasEnvFields = Object.keys(patch).some((k) => k.startsWith('env'))
-        if (hasEnvFields) {
-          const s = get()
-          void settingsService
-            .saveEnvSensorConfig({
-              envDeviceId: s.envDeviceId,
-              envPort: s.envPort,
-              envSlaveId: s.envSlaveId,
-              envBaudRate: s.envBaudRate,
-              envAutoConnect: s.envAutoConnect
-            })
-            .catch((err) => {
-              // 与 CDP 同模式：弹 message.error 让用户感知保存失败
-              console.error('[settingsStore] 温湿度计配置同步到磁盘失败', err)
-              void message.error(`温湿度计配置保存到磁盘失败：${err instanceof Error ? err.message : String(err)}`)
-            })
+        const changedKeys = Object.keys(patch)
+        const state = get()
+        // 若 patch 包含某设备分组的字段，异步同步完整配置到磁盘文件，
+        // 供后端 App.Startup 下次启动时读取并按 autoConnect 注册真实/mock 驱动。
+        for (const sync of DISK_SYNCS) {
+          if (!changedKeys.some((k) => k.startsWith(sync.prefix))) continue
+          void sync.save(state).catch((err) => {
+            // 同步失败不回滚 store 状态（前端 UI 立即生效，磁盘文件下次再同步），
+            // 但必须弹 message.error 让用户感知，避免配置静默丢失。
+            console.error(`[settingsStore] ${sync.label}同步到磁盘失败`, err)
+            void message.error(
+              `${sync.label}保存到磁盘失败：${err instanceof Error ? err.message : String(err)}`
+            )
+          })
         }
       },
       reset: () => set({ ...DEFAULTS })
@@ -167,10 +222,17 @@ export const useSettingsStore = create<SettingsState>()(
         envPort: s.envPort,
         envSlaveId: s.envSlaveId,
         envBaudRate: s.envBaudRate,
-        envAutoConnect: s.envAutoConnect
+        envAutoConnect: s.envAutoConnect,
+        // 压力扫描阀（DAQ-P-1604）配置
+        p1604DeviceId: s.p1604DeviceId,
+        p1604Host: s.p1604Host,
+        p1604Port: s.p1604Port,
+        p1604SamplePeriodMs: s.p1604SamplePeriodMs,
+        p1604Unit: s.p1604Unit,
+        p1604AutoConnect: s.p1604AutoConnect
       }),
-      // 版本号升至 4：新增温湿度计配置字段，zustand persist 会自动合并旧数据
-      version: 4
+      // 版本号升至 5：新增压力扫描阀配置字段，zustand persist 会自动合并旧数据
+      version: 5
     }
   )
 )

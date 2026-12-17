@@ -1,8 +1,8 @@
 // Package wails 中的 connection_service.go 实现 ConnectionService 入站适配器。
 //
-// ConnectionService 暴露 CDP / 温湿度计的运行时连接切换能力给前端，弥补
-// App.Startup 期"按 envAutoConnect/cdpAutoConnect 静态注册"的不足——用户在
-// 运行时修改串口/从站/波特率后，无需重启应用即可立即切换真实/mock 驱动。
+// ConnectionService 暴露 CDP / 温湿度计 / 压力扫描阀（DAQ-P-1604）的运行时连接
+// 切换能力给前端，弥补 App.Startup 期"按 autoConnect 静态注册"的不足——用户在
+// 运行时修改串口/从站/波特率/网络参数后，无需重启应用即可立即切换真实/mock 驱动。
 //
 // 设计动机（用户反馈"温湿度计连接按钮都没有"）：
 //   - 原本 SettingsService 只负责配置文件读写，没有 *device.Manager 引用，
@@ -30,9 +30,11 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"w497/desktop-wails/adapters/outbound/device"
+	"w497/desktop-wails/adapters/outbound/device/p1604"
 	"w497/desktop-wails/ports"
 )
 
@@ -103,21 +105,7 @@ func (s *ConnectionService) EnvSensorConnect(
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	// 1. 若当前 ID 已有设备（mock 或真实），先 Close 释放槽位
-	//    Close 内部会 cancel 监听 goroutine + 调用 dev.Close()，幂等安全
-	if _, exists := s.mgr.Get(deviceId); exists {
-		if err := s.mgr.Close(deviceId); err != nil {
-			// Close 失败不阻塞重连，仅记日志（极端情况：设备 Close 异常，但槽位
-			// 已从 map 移除，后续 Register 仍可成功）
-			if s.logger != nil {
-				s.logger.Warn("温湿度计 Close 失败，继续尝试注册真实驱动",
-					ports.F("deviceId", deviceId),
-					ports.F("err", err.Error()))
-			}
-		}
-	}
-
-	// 2. Register 真实 env_sensor 驱动
+	// 1. 关闭同 ID 已有设备（mock 或真实）并注册真实 env_sensor 驱动
 	realCfg := ports.DeviceConfig{
 		ID:         deviceId,
 		Type:       ports.DeviceTypeEnvSensor,
@@ -129,8 +117,8 @@ func (s *ConnectionService) EnvSensorConnect(
 			"slaveId":  strconv.Itoa(slaveId),
 		},
 	}
-	if err := s.mgr.Register(ctx, realCfg); err != nil {
-		// 3. 真实驱动注册失败（串口打不开 / Modbus 握手失败 / 设备未通电）：
+	if err := s.replaceDevice(ctx, realCfg, "温湿度计 Close 失败，继续尝试注册真实驱动"); err != nil {
+		// 2. 真实驱动注册失败（串口打不开 / Modbus 握手失败 / 设备未通电）：
 		//    不回退 mock，让设备保持未注册状态，前端 device.status 不会变 online。
 		//    用户能明确感知"连接失败"，而非被 mock 数据误导以为已连接。
 		//    如需恢复数据源，用户可点"断开"按钮主动切到 mock。
@@ -175,25 +163,14 @@ func (s *ConnectionService) EnvSensorDisconnect(deviceId string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	// Close 当前设备（无论真实/mock）；幂等：未注册时 Close 返回 nil
-	if _, exists := s.mgr.Get(deviceId); exists {
-		if err := s.mgr.Close(deviceId); err != nil {
-			if s.logger != nil {
-				s.logger.Warn("温湿度计 Close 失败，继续注册 mock",
-					ports.F("deviceId", deviceId),
-					ports.F("err", err.Error()))
-			}
-		}
-	}
-
-	// Register mock 驱动
+	// 关闭当前设备（无论真实/mock）并注册 mock 驱动
 	mockCfg := ports.DeviceConfig{
 		ID:         deviceId,
 		Type:       ports.DeviceTypeEnvSensor,
 		Driver:     "mock",
 		SampleRate: 2,
 	}
-	if err := s.mgr.Register(ctx, mockCfg); err != nil {
+	if err := s.replaceDevice(ctx, mockCfg, "温湿度计 Close 失败，继续注册 mock"); err != nil {
 		return fmt.Errorf("connection: 切换到 mock 失败: %w", err)
 	}
 
@@ -246,18 +223,7 @@ func (s *ConnectionService) CDPConnect(
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	// 1. Close 当前 ID 设备（mock 或真实）
-	if _, exists := s.mgr.Get(deviceId); exists {
-		if err := s.mgr.Close(deviceId); err != nil {
-			if s.logger != nil {
-				s.logger.Warn("CDP Close 失败，继续尝试注册真实驱动",
-					ports.F("deviceId", deviceId),
-					ports.F("err", err.Error()))
-			}
-		}
-	}
-
-	// 2. Register 真实 cdp 驱动
+	// 1. 关闭同 ID 设备（mock 或真实）并注册真实 cdp 驱动
 	realCfg := ports.DeviceConfig{
 		ID:         deviceId,
 		Type:       ports.DeviceTypeCDP,
@@ -269,7 +235,7 @@ func (s *ConnectionService) CDPConnect(
 			"address":  address,
 		},
 	}
-	if err := s.mgr.Register(ctx, realCfg); err != nil {
+	if err := s.replaceDevice(ctx, realCfg, "CDP Close 失败，继续尝试注册真实驱动"); err != nil {
 		// 3. 真实驱动注册失败：不回退 mock，让用户明确感知连接失败。
 		//    与 EnvSensorConnect 同策略：避免 mock 数据误导用户以为已连接。
 		//    用户可点"断开"按钮主动切到 mock 恢复数据源。
@@ -306,28 +272,138 @@ func (s *ConnectionService) CDPDisconnect(deviceId string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if _, exists := s.mgr.Get(deviceId); exists {
-		if err := s.mgr.Close(deviceId); err != nil {
-			if s.logger != nil {
-				s.logger.Warn("CDP Close 失败，继续注册 mock",
-					ports.F("deviceId", deviceId),
-					ports.F("err", err.Error()))
-			}
-		}
-	}
-
 	mockCfg := ports.DeviceConfig{
 		ID:         deviceId,
 		Type:       ports.DeviceTypeCDP,
 		Driver:     "mock",
 		SampleRate: 1,
 	}
-	if err := s.mgr.Register(ctx, mockCfg); err != nil {
+	if err := s.replaceDevice(ctx, mockCfg, "CDP Close 失败，继续注册 mock"); err != nil {
 		return fmt.Errorf("connection: 切换到 mock 失败: %w", err)
 	}
 
 	if s.logger != nil {
 		s.logger.Info("CDP 已切换到 mock 驱动", ports.F("deviceId", deviceId))
+	}
+	return nil
+}
+
+// ============================================================================
+// 压力扫描阀（DAQ-P-1604）运行时连接
+// ============================================================================
+
+// replaceDevice 关闭同 ID 已注册设备并注册新配置。
+//
+// Close 失败仅记日志不阻塞后续 Register（Close 内部已从 Manager 移除槽位）。
+func (s *ConnectionService) replaceDevice(
+	ctx context.Context,
+	cfg ports.DeviceConfig,
+	closeWarnMsg string,
+) error {
+	if _, exists := s.mgr.Get(cfg.ID); exists {
+		if err := s.mgr.Close(cfg.ID); err != nil && s.logger != nil {
+			s.logger.Warn(closeWarnMsg,
+				ports.F("deviceId", cfg.ID),
+				ports.F("err", err.Error()))
+		}
+	}
+	if err := s.mgr.Register(ctx, cfg); err != nil {
+		return fmt.Errorf("connection: 注册设备 %s 失败: %w", cfg.ID, err)
+	}
+	return nil
+}
+
+// P1604Connect 立即以真实驱动连接 DAQ-P-1604 压力扫描阀。
+//
+// 行为对齐 EnvSensorConnect / CDPConnect：
+//  1. 校验 deviceId/host 非空、port 在 1..65535、samplePeriodMs 在 10..1000、
+//     unit 为支持的压力单位（psi/Pa/kPa/MPa/kgf/cm²）；
+//  2. 若该 ID 已注册设备（mock 或真实），先 Close 释放槽位；
+//  3. Register 真实 p1604 驱动（host/port/samplePeriodMs/unit）；
+//  4. 真实驱动注册失败时**不回退 mock**，保持未连接状态并返回错误。
+func (s *ConnectionService) P1604Connect(
+	deviceId string,
+	host string,
+	port int,
+	samplePeriodMs int,
+	unit string,
+) error {
+	if s.mgr == nil {
+		return fmt.Errorf("connection: 设备管理器未初始化")
+	}
+	if deviceId == "" {
+		return fmt.Errorf("connection: deviceId 不能为空")
+	}
+	if strings.TrimSpace(host) == "" {
+		return fmt.Errorf("connection: 设备 IP 不能为空")
+	}
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("connection: TCP 端口需在 1..65535 范围内，当前 %d", port)
+	}
+	if samplePeriodMs < p1604.MinSamplePeriodMs || samplePeriodMs > p1604.MaxSamplePeriodMs {
+		return fmt.Errorf("connection: 采样周期需在 %d..%d ms 范围内，当前 %d",
+			p1604.MinSamplePeriodMs, p1604.MaxSamplePeriodMs, samplePeriodMs)
+	}
+	canonicalUnit := p1604.DefaultUnit
+	if trimmed := strings.TrimSpace(unit); trimmed != "" {
+		normalized, ok := p1604.NormalizeUnit(trimmed)
+		if !ok {
+			return fmt.Errorf("connection: 不支持的压力单位 %q（支持: %s）",
+				unit, strings.Join(p1604.SupportedUnits(), "/"))
+		}
+		canonicalUnit = normalized
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	realCfg := buildP1604DeviceConfig(
+		deviceId, "p1604", strings.TrimSpace(host), port, samplePeriodMs, canonicalUnit)
+	if err := s.replaceDevice(ctx, realCfg, "压力扫描阀 Close 失败，继续尝试注册真实驱动"); err != nil {
+		// 真实驱动注册失败：不回退 mock，让用户明确感知连接失败。
+		if s.logger != nil {
+			s.logger.Warn("运行时切换压力扫描阀真实驱动失败，保持未连接状态",
+				ports.F("deviceId", deviceId),
+				ports.F("host", host),
+				ports.F("port", port),
+				ports.F("err", err.Error()))
+		}
+		return fmt.Errorf("connection: 真实压力扫描阀驱动连接失败: %w", err)
+	}
+
+	if s.logger != nil {
+		s.logger.Info("压力扫描阀已切换到真实驱动",
+			ports.F("deviceId", deviceId),
+			ports.F("host", host),
+			ports.F("port", port),
+			ports.F("samplePeriodMs", samplePeriodMs),
+			ports.F("unit", canonicalUnit))
+	}
+	return nil
+}
+
+// P1604Disconnect 切换压力扫描阀到 mock 模式（运行时"断开真实设备"）。
+//
+// 行为对齐 EnvSensorDisconnect / CDPDisconnect：Close 当前设备 + Register mock 驱动，
+// 让压力扫描阀页面仍有模拟数据源（mock 驱动固定 18 通道字段，单位 psi）。
+func (s *ConnectionService) P1604Disconnect(deviceId string) error {
+	if s.mgr == nil {
+		return fmt.Errorf("connection: 设备管理器未初始化")
+	}
+	if deviceId == "" {
+		return fmt.Errorf("connection: deviceId 不能为空")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	mockCfg := buildP1604DeviceConfig(deviceId, "mock", "", 0, 0, "")
+	if err := s.replaceDevice(ctx, mockCfg, "压力扫描阀 Close 失败，继续注册 mock"); err != nil {
+		return fmt.Errorf("connection: 切换到 mock 失败: %w", err)
+	}
+
+	if s.logger != nil {
+		s.logger.Info("压力扫描阀已切换到 mock 驱动", ports.F("deviceId", deviceId))
 	}
 	return nil
 }

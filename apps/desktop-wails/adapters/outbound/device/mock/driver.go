@@ -11,6 +11,7 @@
 //   - 运动控制器：写命令设定 targetAngle，一阶滞后逼近
 //   - DUT：根据共享差压计算真值 v_calc，再加 ±2% 偏差
 //   - 压力校验仪（cdp_calibrator）：固定 101325 Pa + 小幅噪声（仅校准用途）
+//   - 压力扫描阀（pressure_scanner）：CH1 大气压 + CH2~CH16 小压力 + CH17 101325 Pa + CH18 25°C
 //
 // 关键设计：同一系统内所有 MockDriver 应共享同一个 Plant 实例，
 // 使变频器频率变化影响差压与 DUT 读数，实现物理联动。
@@ -23,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"w497/desktop-wails/adapters/outbound/device/p1604"
 	"w497/desktop-wails/ports"
 )
 
@@ -116,8 +118,34 @@ func (d *Driver) ReadOnce(_ context.Context) (ports.Reading, error) {
 		// 与 cdp.Driver.ReadOnce 字段对齐：pressure(Pa) / unit(1=KPA) / raw_value
 		raw := 101.325 + 0.01*(rand.Float64()-0.5)
 		r.Fields["pressure"] = raw * 1000 // KPA → Pa
-		r.Fields["unit"] = 1               // KPA 编码
+		r.Fields["unit"] = 1              // KPA 编码
 		r.Fields["raw_value"] = raw
+
+	case ports.DeviceTypePressureScanner:
+		// 压力扫描阀仿真（DAQ-P-1604）：CH1 接大气（基准单位 psi，≈14.696 psi）+ 噪声，
+		// CH2~CH16 压力随共享风机频率小幅变化 + 噪声，
+		// CH17 标准大气压 101325 Pa，CH18 大气温度 25°C。
+		p.mu.Lock()
+		freq := p.freq
+		p.mu.Unlock()
+		baseAtmPa := 101325.0 + (rand.Float64()-0.5)*10
+		// CH1 通道展示值需按 mock 基准单位（psi）表示，换算失败时置 0 兜底。
+		ch1Value, ok := p1604.PaToPressure(baseAtmPa, p1604.DefaultUnit)
+		if !ok {
+			ch1Value = 0
+		}
+		for i := 0; i < p1604.NumPressureChannels; i++ {
+			key := p1604.PressureFieldName(i)
+			if i == p1604.ChannelEnvPressure {
+				r.Fields[key] = ch1Value
+				continue
+			}
+			base := float64(i-7)*0.01 + 0.002*freq
+			r.Fields[key] = base * (1 + 0.01*(rand.Float64()-0.5))
+		}
+		r.Fields[p1604.FieldEnvPressure] = baseAtmPa
+		r.Fields[p1604.FieldAtmPressure] = 101325 + rand.Float64()*10
+		r.Fields[p1604.FieldAtmTemperature] = 25 + rand.Float64()
 	}
 	return r, nil
 }
@@ -139,6 +167,8 @@ func (d *Driver) WriteOnce(_ context.Context, cmd ports.Command) error {
 		p.target = 0
 	case "zero_clear", "cancel_zero", "set_baud_rate":
 		// CDP 命令在 mock 模式下 no-op，仅返回成功以便前端联调
+	case "zero_calibrate", "set_unit":
+		// 压力扫描阀（DAQ-P-1604）命令在 mock 模式下 no-op，仅返回成功以便前端联调
 	}
 	p.mu.Unlock()
 	return nil

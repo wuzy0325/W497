@@ -36,11 +36,14 @@ func TestFactory_CreateRealDrivers(t *testing.T) {
 		{"env_sensor", ports.DeviceTypeEnvSensor, map[string]string{"port": "COM3", "slaveId": "1"}, false},
 		{"dut", ports.DeviceTypeDUT, map[string]string{"port": "COM5"}, false},
 		{"pressure", ports.DeviceTypePressure, map[string]string{"port": "COM4"}, false},
-		// ParseConfig 错误路径：缺失必需参数
+		{"p1604", ports.DeviceTypePressureScanner, map[string]string{"host": "192.168.3.101", "port": "9000"}, false},
+		// ParseConfig 错误路径：缺失必需参数 / 非法参数
 		{"motion", ports.DeviceTypeMotion, map[string]string{}, true},
 		{"env_sensor", ports.DeviceTypeEnvSensor, map[string]string{}, true},
 		{"dut", ports.DeviceTypeDUT, map[string]string{}, true},
 		{"pressure", ports.DeviceTypePressure, map[string]string{}, true},
+		{"p1604", ports.DeviceTypePressureScanner, map[string]string{"unit": "bar"}, true},
+		{"p1604", ports.DeviceTypePressureScanner, map[string]string{"port": "70000"}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.driver, func(t *testing.T) {

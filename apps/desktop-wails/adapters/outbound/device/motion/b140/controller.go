@@ -11,7 +11,7 @@
 //   - mu sync.Mutex：保护 status 字段，所有公开方法在读写状态前先获取该锁；
 //   - connMu sync.Mutex：保护 conn / reader 字段，sendCommand 内部获取该锁，
 //     避免多 goroutine 同时向同一 TCP 连接写入命令造成响应错乱。
-//   锁层级约定：mu 为外层锁，connMu 为内层锁，禁止反向获取，避免死锁。
+//     锁层级约定：mu 为外层锁，connMu 为内层锁，禁止反向获取，避免死锁。
 //
 // 设备抽象层考量：
 //   - 每个 B140Controller 实例独占一条 TCP 连接，避免与其他设备互相阻塞；
@@ -268,6 +268,9 @@ func (c *B140Controller) Disconnect(ctx context.Context) error {
 	c.directionSignature = ""
 	if err != nil {
 		c.status.LastError = err.Error()
+	} else {
+		// 正常断开后清空旧的控制器错误，避免 UI 残留过期的控制器错误告警。
+		c.status.LastError = ""
 	}
 	// 清空所有轴的运动标志，避免残留状态误导上层。
 	for i := range c.status.Axes {
@@ -654,9 +657,16 @@ func (c *B140Controller) DefinePosition(ctx context.Context, axis motion.AxisNam
 func (c *B140Controller) Status(ctx context.Context) (motion.ControllerStatus, error) {
 	c.mu.Lock()
 	if err := c.checkConnectedLocked(); err != nil {
+		// 未连接是控制器的正常状态，不是状态读取失败：
+		// 返回 Connected=false 的快照且不返回错误，供状态轮询正常上报「未连接」，
+		// 避免上层把断开后的控制器当作异常并复用旧的 Connected=true 快照。
 		status := c.copyStatusLocked()
+		status.Connected = false
+		for i := range status.Axes {
+			status.Axes[i].Moving = false
+		}
 		c.mu.Unlock()
-		return status, err
+		return status, nil
 	}
 	// 收集轴配置与状态快照，避免长时间持锁。
 	axisConfigs := make(map[motion.AxisName]motion.AxisConfig, len(c.status.Axes))
@@ -1196,13 +1206,29 @@ func (c *B140Controller) rebuildStatusAxesLocked() {
 	c.status.Axes = axes
 }
 
-// statusError 记录错误并返回当前状态快照。
-// 用于 Status 流程中发生错误时返回部分状态。
+// statusError 记录错误、将控制器标记为未连接并返回当前状态快照。
+// 用于 Status 流程中发生通信错误时返回部分状态。
+//
+// TCP 断连/命令超时等错误意味着当前连接已不可信：更新 Connected=false、
+// 清空方向签名并关闭底层连接，满足「控制器掉线 → connected=false + lastError」要求。
 func (c *B140Controller) statusError(err error) (motion.ControllerStatus, error) {
 	c.mu.Lock()
 	c.status.LastError = err.Error()
+	c.status.Connected = false
+	c.directionSignature = ""
+	for i := range c.status.Axes {
+		c.status.Axes[i].Moving = false
+	}
 	status := c.copyStatusLocked()
 	c.mu.Unlock()
+
+	c.connMu.Lock()
+	if c.conn != nil {
+		_ = c.conn.Close()
+		c.conn = nil
+		c.reader = nil
+	}
+	c.connMu.Unlock()
 	return status, err
 }
 

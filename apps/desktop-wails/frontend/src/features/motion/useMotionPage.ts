@@ -130,9 +130,10 @@ export function useMotionPage(): UseMotionPageResult {
   }, [refreshProfiles, attachStatusListener, connect])
 
   // ===== Escape 键触发急停 =====
+  // 仅在控制器已连接且无异步操作时响应；未连接时急停无机械意义且会触发后端 NOT_CONNECTED 错误。
   useEffect(() => {
     const handleKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && selectedId) {
+      if (e.key === 'Escape' && selectedId && connected && !pending) {
         void emergencyStop(selectedId).catch(() => {
           /* 错误已写入 store.error */
         })
@@ -140,7 +141,7 @@ export function useMotionPage(): UseMotionPageResult {
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [selectedId, emergencyStop])
+  }, [selectedId, connected, pending, emergencyStop])
 
   // ===== handlers =====
   /** 打开配置弹窗（编辑当前选中 Profile）。 */
@@ -170,17 +171,18 @@ export function useMotionPage(): UseMotionPageResult {
     if (!selectedId) return
     void disconnect(selectedId)
   }
-  /** 停止当前控制器所有轴运动（axis 传空串表示全部轴）。 */
+  /** 停止当前控制器所有轴运动（axis 传空串表示全部轴）；未连接时无操作。 */
   const handleStop = (): void => {
-    if (!selectedId) return
+    if (!selectedId || !connected || pending) return
     void stop(selectedId, '')
   }
   /**
    * 触发急停。
-   * motionEstopConfirm=true 时弹出二次确认；onOk 捕获 Promise 拒收避免 unhandled rejection（I10）。
+   * 未连接时不响应；motionEstopConfirm=true 时弹出二次确认；
+   * onOk 捕获 Promise 拒收避免 unhandled rejection（I10）。
    */
   const handleEstop = (): void => {
-    if (!selectedId) return
+    if (!selectedId || !connected || pending) return
     if (motionEstopConfirm) {
       Modal.confirm({
         title: '确认急停',

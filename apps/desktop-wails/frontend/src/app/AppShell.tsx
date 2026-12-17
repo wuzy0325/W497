@@ -12,6 +12,7 @@ import {
   AimOutlined,
   ExperimentOutlined,
   CloudOutlined,
+  DeploymentUnitOutlined,
   HistoryOutlined,
   FileTextOutlined,
   SettingOutlined,
@@ -20,9 +21,11 @@ import {
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useThemeStore } from '@/stores/themeStore'
 import { useDeviceStore, DEVICE_STATUS } from '@/stores/deviceStore'
+import { useMotionStore } from '@/stores/motionStore'
 import { useTaskStore } from '@/stores/taskStore'
 import { useEffect, useMemo, useState } from 'react'
 import { GlobalEStopButton } from '@/shared/GlobalEStopButton'
+import { fetchDeviceRows } from '@/services/deviceService'
 import { semantic, withAlpha } from '@/theme/colors'
 import { ErrorBoundary } from './ErrorBoundary'
 
@@ -35,6 +38,7 @@ const navItems = [
   { key: '/points', icon: <EnvironmentOutlined />, label: '布点画面' },
   { key: '/motion', icon: <AimOutlined />, label: '运动控制' },
   { key: '/calibrator', icon: <ExperimentOutlined />, label: '压力校验仪' },
+  { key: '/pressure-scanner', icon: <DeploymentUnitOutlined />, label: '压力扫描阀' },
   { key: '/env-sensor', icon: <CloudOutlined />, label: '温湿度计' },
   { key: '/history', icon: <HistoryOutlined />, label: '历史记录' },
   { key: '/events', icon: <FileTextOutlined />, label: '事件日志' },
@@ -86,6 +90,27 @@ export function AppShell() {
   useEffect(() => {
     const t = setInterval(() => setNow(currentTimeText()), 1000)
     return () => clearInterval(t)
+  }, [])
+
+  // 启动时预加载全局状态，避免首次进入主仪表盘时显示失真：
+  //   - 运动控制器 Profile：此前仅在进入 /motion 页时才加载，主仪表盘"运动控制摘要"
+  //     会误显示"请先在 /motion 页面配置控制器并启用至少一根轴"；
+  //   - 设备列表：device.status 事件在 WebSocket 建立前已发布，前端收不到初始状态，
+  //     顶栏设备汇总灯会一直显示"未连接"（共 0 个设备）。
+  useEffect(() => {
+    if (useMotionStore.getState().profiles.length === 0) {
+      void useMotionStore.getState().refreshProfiles()
+    }
+    if (useDeviceStore.getState().list.length === 0) {
+      // 不在挂载瞬间用 isWailsReady() 做前置判断：首屏时 window._wails.flags 可能尚未注入，
+      // 会误判为非 Wails 环境而跳过拉取；直接调用并把非桌面环境的失败静默兜底。
+      void fetchDeviceRows()
+        .then((rows) => useDeviceStore.getState().setList(rows))
+        .catch((err) => {
+          // 拉取失败保持现状（WS device.status 仍可增量更新），记录日志避免静默吞错
+          console.error('[AppShell] 预加载设备列表失败', err)
+        })
+    }
   }, [])
 
   // 设备汇总状态灯（UI-Design §2.2）

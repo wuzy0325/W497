@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"w497/desktop-wails/adapters/outbound/device/p1604"
 	"w497/desktop-wails/ports"
 )
 
@@ -45,6 +46,33 @@ func TestMockEnvSensor_ReadingInRange(t *testing.T) {
 	require.InDelta(t, 101375, r.Fields["pressure"], 100)
 	require.InDelta(t, 25.5, r.Fields["temperature"], 1.5)
 	require.InDelta(t, 51, r.Fields["humidity"], 2)
+}
+
+// 压力扫描阀 mock 读数应包含 18 通道字段（ch1..ch16 + atm_pressure + atm_temperature）
+// 及主仪表盘大气压 env_pressure（CH1 换算为 Pa）。
+func TestMockPressureScanner_ReadOnce_ReturnsAllChannels(t *testing.T) {
+	d := New(ports.DeviceTypePressureScanner, nil)
+	r, err := d.ReadOnce(context.Background())
+	require.NoError(t, err)
+	for i := 0; i < p1604.NumPressureChannels; i++ {
+		_, ok := r.Fields[p1604.PressureFieldName(i)]
+		require.True(t, ok, "缺少 ch%d 字段", i+1)
+	}
+	require.InDelta(t, 101325, r.Fields[p1604.FieldAtmPressure], 50)
+	require.InDelta(t, 25.5, r.Fields[p1604.FieldAtmTemperature], 1)
+	// 主仪表盘大气压取 CH1（psi 基准）换算为 Pa
+	require.InDelta(t, 101325, r.Fields[p1604.FieldEnvPressure], 10)
+	pa, ok := p1604.PressureToPa(
+		r.Fields[p1604.PressureFieldName(p1604.ChannelEnvPressure)], p1604.DefaultUnit,
+	)
+	require.True(t, ok)
+	require.InDelta(t, r.Fields[p1604.FieldEnvPressure], pa, 1e-6)
+
+	// mock 模式下置零/切单位命令应 no-op 成功
+	require.NoError(t, d.WriteOnce(context.Background(), ports.Command{Name: "zero_calibrate"}))
+	require.NoError(t, d.WriteOnce(context.Background(), ports.Command{
+		Name: "set_unit", Params: map[string]float64{"coefficient": 6.894757},
+	}))
 }
 
 // 验证共享 Plant 联动：变频器频率上升后，差压读数增大。

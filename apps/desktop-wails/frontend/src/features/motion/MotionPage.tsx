@@ -49,7 +49,7 @@ interface MotionMainHeaderProps {
   onEstop: () => void
 }
 
-/** 主面板头部：名称 + 类型 + 状态点 + 按钮（连接 / 断开 / 停止 / 急停）。 */
+/** 主面板头部：名称 + 类型 + 状态点 + 按钮（连接/断开切换按钮 / 停止 / 急停）。 */
 function MotionMainHeader(props: MotionMainHeaderProps): JSX.Element {
   const {
     name,
@@ -83,23 +83,18 @@ function MotionMainHeader(props: MotionMainHeaderProps): JSX.Element {
         </Space>
       </Space>
       <Space>
+        {/* 连接/断开合并为单个切换按钮：未连接显示「连接」，已连接显示「断开」 */}
         <Button
-          type="primary"
-          onClick={onConnect}
-          disabled={!hasSelected || connected || pending}
+          type={connected ? 'default' : 'primary'}
+          onClick={connected ? onDisconnect : onConnect}
+          disabled={!hasSelected || pending}
         >
-          连接
-        </Button>
-        <Button
-          onClick={onDisconnect}
-          disabled={!hasSelected || !connected || pending}
-        >
-          断开
+          {connected ? '断开' : '连接'}
         </Button>
         <Button onClick={onStop} disabled={!hasSelected || !connected || pending}>
           停止
         </Button>
-        <Button danger onClick={onEstop} disabled={!hasSelected || pending}>
+        <Button danger onClick={onEstop} disabled={!hasSelected || !connected || pending}>
           急停
         </Button>
       </Space>

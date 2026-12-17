@@ -26,7 +26,8 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { useMetricStore } from '@/stores/metricStore'
 import type {
   AxisConfig,
-  MotionControllerProfile
+  MotionControllerProfile,
+  MotionControllerStatus
 } from '@/shared/types/motion'
 
 // ----------------------------------------------------------------------------
@@ -82,6 +83,16 @@ const makeProfile = (
     makeAxis({ name: 'U', enabled: false })
   ],
   ...overrides
+})
+
+/** 构造已连接控制器状态（用于测试连接状态下的按钮行为）。 */
+const makeConnectedStatus = (id = 'ctrl-1'): MotionControllerStatus => ({
+  id,
+  name: '主控制器',
+  type: 'B140-MC',
+  connected: true,
+  emergencyStopped: false,
+  axes: []
 })
 
 // ----------------------------------------------------------------------------
@@ -207,7 +218,8 @@ describe('MotionPage', () => {
 
   it('点击"急停"按钮触发 emergencyStop 调用', async () => {
     resetMotionStore({
-      profiles: [makeProfile({ id: 'c1', name: '控制器A' })]
+      profiles: [makeProfile({ id: 'c1', name: '控制器A' })],
+      statuses: { c1: makeConnectedStatus('c1') }
     })
 
     render(<MotionPage />)
@@ -228,7 +240,8 @@ describe('MotionPage', () => {
 
   it('Escape 键触发 emergencyStop', async () => {
     resetMotionStore({
-      profiles: [makeProfile({ id: 'c1', name: '控制器A' })]
+      profiles: [makeProfile({ id: 'c1', name: '控制器A' })],
+      statuses: { c1: makeConnectedStatus('c1') }
     })
 
     render(<MotionPage />)
@@ -255,7 +268,7 @@ describe('MotionPage', () => {
     })
   })
 
-  it('主面板头部显示"连接"/"断开"/"停止"/"急停"4 个按钮', async () => {
+  it('未连接时头部仅显示"连接"切换按钮，"停止"/"急停"禁用', async () => {
     // 使用全部轴 disabled 的 Profile，避免 AxisCard 中的"停止"按钮干扰匹配
     resetMotionStore({
       profiles: [
@@ -281,9 +294,64 @@ describe('MotionPage', () => {
 
     // antd 会在两个中文字符之间插入空格（"连 接"等），使用正则兼容
     expect(screen.getByRole('button', { name: /连\s*接/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /断\s*开/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /停\s*止/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /急\s*停/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /断\s*开/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /停\s*止/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /急\s*停/ })).toBeDisabled()
+  })
+
+  it('已连接时切换按钮显示"断开"，点击触发 disconnect，"停止"/"急停"可用', async () => {
+    // 使用全部轴 disabled 的 Profile，避免 AxisCard 中的"停止"按钮干扰匹配
+    resetMotionStore({
+      profiles: [
+        makeProfile({
+          id: 'c1',
+          name: '控制器A',
+          axes: [
+            makeAxis({ name: 'X', enabled: false }),
+            makeAxis({ name: 'Y', enabled: false }),
+            makeAxis({ name: 'Z', enabled: false }),
+            makeAxis({ name: 'U', enabled: false })
+          ]
+        })
+      ],
+      statuses: { c1: makeConnectedStatus('c1') }
+    })
+
+    render(<MotionPage />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('控制器A')
+    })
+
+    const toggle = screen.getByRole('button', { name: /断\s*开/ })
+    expect(toggle).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /连\s*接/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /停\s*止/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /急\s*停/ })).toBeEnabled()
+
+    fireEvent.click(toggle)
+    await waitFor(() => {
+      expect(mockDisconnect).toHaveBeenCalledWith('c1')
+    })
+  })
+
+  it('未连接时急停按钮与 Escape 键均不响应', async () => {
+    resetMotionStore({
+      profiles: [makeProfile({ id: 'c1', name: '控制器A' })]
+    })
+
+    render(<MotionPage />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('控制器A')
+    })
+
+    const estop = screen.getByRole('button', { name: /急\s*停/ })
+    expect(estop).toBeDisabled()
+    fireEvent.click(estop)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockEmergencyStop).not.toHaveBeenCalled()
   })
 
   it('选中控制器后仅显示 enabled=true 的轴卡片', async () => {
@@ -328,7 +396,8 @@ describe('MotionPage', () => {
       useMotionStore.setState({ error: '急停失败' })
     })
     resetMotionStore({
-      profiles: [makeProfile({ id: 'c1', name: '控制器A' })]
+      profiles: [makeProfile({ id: 'c1', name: '控制器A' })],
+      statuses: { c1: makeConnectedStatus('c1') }
     })
 
     render(<MotionPage />)

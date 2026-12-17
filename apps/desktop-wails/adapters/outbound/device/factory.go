@@ -9,6 +9,7 @@ import (
 	"w497/desktop-wails/adapters/outbound/device/mock"
 	"w497/desktop-wails/adapters/outbound/device/motion"
 	"w497/desktop-wails/adapters/outbound/device/motion/b140"
+	"w497/desktop-wails/adapters/outbound/device/p1604"
 	"w497/desktop-wails/adapters/outbound/device/plcinverter"
 	"w497/desktop-wails/adapters/outbound/device/pressure"
 	"w497/desktop-wails/ports"
@@ -23,6 +24,7 @@ import (
 //   - "dut"         : 被测风速设备 RS232 驱动
 //   - "pressure"    : 高精度压力传感器 RS232 驱动
 //   - "cdp"         : CDP 模块式压力校验仪串口驱动（4800 8N2）
+//   - "p1604"       : DAQ-P-1604 压力扫描阀 TCP 驱动（16 路压力 + 大气压 + 大气温）
 //   - "plc_inverter": PLC 网关变频器驱动（Modbus TCP：上位机 → PLC → ACS510）
 //
 // 多个 Mock 设备共享同一 mock.Plant 实例实现物理状态联动。
@@ -97,6 +99,13 @@ func (f *Factory) Create(cfg ports.DeviceConfig) (ports.IDevice, error) {
 			return nil, err
 		}
 		return NewBase(cfg, cdp.New(cdpCfg), f.logger), nil
+	case "p1604":
+		// DAQ-P-1604 压力扫描阀（TCP 数据流 + UDP 发现）
+		p1604Cfg, err := p1604.ParseConfig(cfg.Options)
+		if err != nil {
+			return nil, err
+		}
+		return NewBase(cfg, p1604.New(p1604Cfg), f.logger), nil
 	case "plc_inverter":
 		// PLC 网关变频器（Modbus TCP）：W497 上位机 → PLC → ACS510
 		plcCfg, err := plcinverter.ParseConfig(cfg.Options)

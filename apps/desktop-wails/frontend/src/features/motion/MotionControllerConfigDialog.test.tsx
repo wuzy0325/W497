@@ -212,6 +212,11 @@ describe('MotionControllerConfigDialog', () => {
         })
       )
     })
+
+    // 回归：轴名未注册为 Form.Item，validateFields 曾丢弃 axes[].name，
+    // 导致后端收到空轴名、连接时报「b140: 未知的运动轴 ""」
+    const saved = mockUpsertProfile.mock.calls[0][0] as MotionControllerProfile
+    expect(saved.axes.map((a) => a.name)).toEqual(['X', 'Y', 'Z', 'U'])
   })
 
   it('编辑模式点击保存：调用 upsertProfile，参数包含原 id', async () => {
@@ -234,6 +239,10 @@ describe('MotionControllerConfigDialog', () => {
         })
       )
     })
+
+    // 回归：编辑保存后轴名仍保持 X/Y/Z/U，不应被 validateFields 丢弃
+    const saved = mockUpsertProfile.mock.calls[0][0] as MotionControllerProfile
+    expect(saved.axes.map((a) => a.name)).toEqual(['X', 'Y', 'Z', 'U'])
   })
 
   it('编辑模式点击删除：弹出 Modal.confirm 二次确认', async () => {

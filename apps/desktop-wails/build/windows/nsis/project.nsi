@@ -31,6 +31,16 @@ Unicode true
 ## !define REQUEST_EXECUTION_LEVEL "admin"            # Default "admin"  see also https://nsis.sourceforge.io/Docs/Chapter4.html
 ## !define WAILS_INSTALL_SCOPE     "user"             # Default "machine" - set to "user" for per-user install ($LOCALAPPDATA) without UAC prompt
 ####
+## Project info override: Wails template defaults (w497temp / My Company / My Product)
+## do not fit this project. Defined before include so wails_tools.nsh keeps them.
+####
+!define INFO_PROJECTNAME    "W497"
+!define INFO_COMPANYNAME    "W497"
+!define INFO_PRODUCTNAME    "W497"
+!define INFO_PRODUCTVERSION "0.2.4"
+!define INFO_COPYRIGHT      "(c) 2026, W497"
+
+####
 ## Include the wails tools
 ####
 !include "wails_tools.nsh"
@@ -72,7 +82,7 @@ ManifestDPIAware true
 #!finalize 'signtool --file "%1"'
 
 Name "${INFO_PRODUCTNAME}"
-OutFile "..\..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the installer's file.
+OutFile "..\..\..\bin\${INFO_PROJECTNAME}-${INFO_PRODUCTVERSION}-${ARCH}-installer.exe" # Name of the installer's file.
 !if "${WAILS_INSTALL_SCOPE}" == "user"
     InstallDir "$LOCALAPPDATA\Programs\${INFO_PRODUCTNAME}"
 !else

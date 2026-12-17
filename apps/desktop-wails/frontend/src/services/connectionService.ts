@@ -104,3 +104,44 @@ export function cdpDisconnect(deviceId: string): Promise<void> {
 export function cdpForceDisconnect(deviceId: string): Promise<void> {
   return runtimeCall<void>(SVC_CONNECTION, 'CDPForceDisconnect', deviceId)
 }
+
+/**
+ * 立即以真实驱动连接 DAQ-P-1604 压力扫描阀。
+ *
+ * 内部行为：Close 当前设备 + Register 真实 p1604 驱动（TCP 握手 + 启动数据流）；
+ * 真实驱动注册失败时保持未连接状态并返回错误。
+ *
+ * @param deviceId       压力扫描阀设备 ID（与 settings.p1604DeviceId 一致）
+ * @param host           设备 IP（如 "192.168.3.101"）
+ * @param port           TCP 端口（默认 9000）
+ * @param samplePeriodMs 数据流采样周期（毫秒，10..1000）
+ * @param unit           压力单位（psi / Pa / kPa / MPa / kgf/cm²）
+ */
+export function p1604Connect(
+  deviceId: string,
+  host: string,
+  port: number,
+  samplePeriodMs: number,
+  unit: string
+): Promise<void> {
+  return runtimeCall<void>(
+    SVC_CONNECTION,
+    'P1604Connect',
+    deviceId,
+    host,
+    port,
+    samplePeriodMs,
+    unit
+  )
+}
+
+/**
+ * 切换压力扫描阀到 mock 模式（运行时"断开真实设备"）。
+ *
+ * 内部行为：Close 当前设备 + Register mock 驱动，让压力扫描阀页面仍有 18 通道模拟数据源。
+ *
+ * @param deviceId 压力扫描阀设备 ID
+ */
+export function p1604Disconnect(deviceId: string): Promise<void> {
+  return runtimeCall<void>(SVC_CONNECTION, 'P1604Disconnect', deviceId)
+}

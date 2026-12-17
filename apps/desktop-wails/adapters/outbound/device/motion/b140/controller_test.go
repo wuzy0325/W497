@@ -257,6 +257,56 @@ func TestB140_Connect_成功(t *testing.T) {
 	require.NoError(t, controller.Disconnect(context.Background()))
 }
 
+// TestB140_Status_断开后返回未连接且无错误 验证 Disconnect 后 Status 上报 Connected=false、
+// 不返回错误且清空 LastError，避免状态轮询把正常断开误当作控制器异常。
+func TestB140_Status_断开后返回未连接且无错误(t *testing.T) {
+	controller, cleanup := newConnectedController(t, func(cmd string) string {
+		return ":"
+	}, nil)
+	defer cleanup()
+
+	// 模拟断开前存在旧错误，Disconnect 成功后应被清空。
+	controller.mu.Lock()
+	controller.status.LastError = "旧错误"
+	controller.mu.Unlock()
+
+	require.NoError(t, controller.Disconnect(context.Background()))
+
+	status, err := controller.Status(context.Background())
+	require.NoError(t, err, "断开后 Status 不应返回错误")
+	assert.False(t, status.Connected, "断开后 status.Connected 应为 false")
+	assert.Empty(t, status.LastError, "断开后应清空旧 LastError")
+	for _, axis := range status.Axes {
+		assert.False(t, axis.Moving, "断开后轴的 Moving 应为 false")
+	}
+}
+
+// TestB140_Status_TCP断开_标记未连接并填充LastError 验证运行中 TCP 断连时
+// Status 返回错误、Connected=false 且 LastError 填充；后续 Status 返回未连接快照。
+func TestB140_Status_TCP断开_标记未连接并填充LastError(t *testing.T) {
+	controller, cleanup := newConnectedController(t, func(cmd string) string {
+		return ":"
+	}, nil)
+	defer cleanup()
+
+	// 直接关闭底层连接模拟运行中 TCP 断连。
+	require.NoError(t, controller.conn.Close())
+
+	status, err := controller.Status(context.Background())
+	require.Error(t, err, "TCP 断连后 Status 应返回错误")
+	assert.False(t, status.Connected, "TCP 断连后 status.Connected 应为 false")
+	assert.NotEmpty(t, status.LastError, "TCP 断连后应填充 LastError")
+	for _, axis := range status.Axes {
+		assert.False(t, axis.Moving, "TCP 断连后轴的 Moving 应为 false")
+	}
+
+	// 再次查询：连接已清理，返回正常的未连接快照且不报错。
+	next, err := controller.Status(context.Background())
+	require.NoError(t, err, "掉线后的后续 Status 不应重复报错")
+	assert.False(t, next.Connected, "后续 Status 应保持未连接")
+	assert.NotEmpty(t, next.LastError, "后续 Status 应保留上次错误信息")
+}
+
 // ============================================================================
 // TestB140_MoveTo_位置更新成功：绝对定位命令序列
 // ============================================================================

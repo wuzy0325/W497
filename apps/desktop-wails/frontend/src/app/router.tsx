@@ -12,6 +12,7 @@ import { HistoryPage } from '@/features/history/HistoryPage'
 import { EventsPage } from '@/features/events/EventsPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { CalibratorPage } from '@/features/cdp/CalibratorPage'
+import { PressureScannerPage } from '@/features/pressureScanner/PressureScannerPage'
 import { EnvSensorPage } from '@/features/envSensor/EnvSensorPage'
 
 const router = createHashRouter([
@@ -26,6 +27,8 @@ const router = createHashRouter([
       { path: 'motion', element: <MotionPage /> },
       // 压力校验仪（CDP）独立页面：按需读取，不参与 100ms WS 轮询
       { path: 'calibrator', element: <CalibratorPage /> },
+      // 压力扫描阀（DAQ-P-1604）独立页面：18 通道快照轮询 + 置零/切单位/局域网发现
+      { path: 'pressure-scanner', element: <PressureScannerPage /> },
       // 温湿度计（HMP60/HMP110）独立页面：实时读数 + 历史趋势 + 连接配置
       { path: 'env-sensor', element: <EnvSensorPage /> },
       { path: 'history', element: <HistoryPage /> },

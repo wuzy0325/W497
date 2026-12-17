@@ -6,7 +6,7 @@ import { create } from 'zustand'
 
 /** 单次遥测快照（合并多源数据） */
 export interface MetricSnapshot {
-  pressure?: number     // 大气压 Pa（前端展示时按 PRD §2.2 换算为 kPa）
+  pressure?: number     // 大气压 Pa（压力扫描阀 CH1 env_pressure，前端展示换算为 kPa）
   temperature?: number  // 温度 ℃（来自 envsensor Driver.ReadOnce）
   humidity?: number     // 湿度 %RH（来自 envsensor Driver.ReadOnce）
   dewpoint?: number     // 露点 ℃（来自 envsensor Driver.ReadOnce，HMP60/HMP110 派生量）

@@ -1,10 +1,10 @@
 # 高级工业测试与控制中心系统 — UI 设计方案 v1
 
-> 文档版本：v1.3
+> 文档版本：v1.4
 > 编制日期：2026-06-25
-> 最近修订：2026-07-18
+> 最近修订：2026-12-17
 > 编制依据：[SRS-v2.md](../requirements/SRS-v2.md)
-> 状态：**与当前实现对齐（v1.3）**
+> 状态：**与当前实现对齐（v1.4）**
 
 ---
 
@@ -16,6 +16,7 @@
 | v1.1 | 2026-07-18 | 按当前实现回归：Wails v3、Cold Data Monitoring 视觉系统、24 栅格 3 行布局、DevicesPage 简化为单一列表、InverterPanel 改为模式切换 + 输出%、Motion 拆为 Profile 侧栏 + 4 轴卡片、Settings 改为 5 分类、字体改为 IBM Plex Sans/Mono、recharts 替代 ECharts |
 | v1.2 | 2026-07-18 | 新增 §4.8 温湿度计独立页面 `/env-sensor`（HMP60/HMP110 Modbus RTU）；补全 dewpoint 字段 WS 接收；SettingsPage 增加"温湿度计"分类；§2.3 侧栏项 8→9 项 |
 | v1.3 | 2026-07-18 | CDP / 温湿度计连接设置卡片新增"立即连接/断开"按钮；新增后端 `ConnectionService`（运行时切换真实/mock 驱动，无需重启应用）；前端新增 `services/connectionService.ts`；CDP 与温湿度计运行时连接能力对称 |
+| v1.4 | 2026-12-17 | 新增 §4.9 压力扫描阀独立页面 `/pressure-scanner`（DAQ-P-1604，18 通道、UDP 发现、真实/mock 运行时切换）；新增 `p1604Store`；系统设置页新增第 7 分类"压力扫描阀" |
 
 ---
 
@@ -77,6 +78,7 @@ antd Layout.Sider 折叠侧栏，展开 200px / 折叠 56px，主题随顶栏切
 | EnvironmentOutlined | 布点画面 | `/points` |
 | AimOutlined | 运动控制 | `/motion` |
 | ExperimentOutlined | 压力校验仪 | `/calibrator` |
+| DeploymentUnitOutlined | 压力扫描阀 | `/pressure-scanner` |
 | CloudOutlined | 温湿度计 | `/env-sensor` |
 | HistoryOutlined | 历史记录 | `/history` |
 | FileTextOutlined | 事件日志 | `/events` |
@@ -101,6 +103,7 @@ antd Layout.Sider 折叠侧栏，展开 200px / 折叠 56px，主题随顶栏切
   - `taskStore`：当前任务进度与点位结果
   - `motionStore`：运动控制器 Profile 与实时状态
   - `cdpStore`：压力校验仪读数
+  - `p1604Store`：压力扫描阀 18 通道快照与单位状态
   - `settingsStore`：可配置阈值（persist 到 localStorage）
   - `themeStore`：主题模式
 - 离线/重连机制：心跳超时 2s 标记掉线，3s 自动重连。
@@ -310,19 +313,20 @@ Row 2 扫描点位动态变化需要更多空间 → 6/6/12。
 └──────────────────┴─────────────────────────────────────────────────┘
 ```
 
-6 个分类（左侧 antd Menu mode="inline"）：
+7 个分类（左侧 antd Menu mode="inline"）：
 1. **稳态判定**（stable）：稳态容忍度 ε（m/s）、稳态保持时长（s）、稳态超时（s）。对应 FR-AUTO-05/06/07。
 2. **采样与判据**（sample）：采样窗口（s）、合格阈值、安装半径 r（m，TBD-03）。对应 FR-AUTO-08 / FR-RPT-01。
 3. **PID 默认参数**（pid）：Kp / Ki / Kd 出厂默认值。对应 FR-PID-01。
 4. **运动控制**（motion）：默认 jog 步长（°）、默认定位速度（°/s）、急停前二次确认开关。对应 FR-MOT-04。
 5. **压力校验仪（CDP）**（cdp）：设备 ID、串口号、模块地址、波特率、启动时自动连接真实设备开关。修改后需重启应用生效。
 6. **温湿度计**（env-sensor）：设备 ID、串口号、Modbus 从站地址（1..247）、波特率、启动时自动连接真实设备开关。修改后需重启应用生效。
+7. **压力扫描阀（DAQ-P-1604）**（p1604）：设备 ID、设备 IP、TCP 端口、采样周期（ms）、压力单位、启动时自动连接真实设备开关。修改后需重启应用生效。
 
 #### 关键设计点
 - **顶部操作条始终可见**：[保存设置] + [恢复默认] 按钮放在右侧顶部 Card 中，避免用户滚到底部找按钮。
 - **条件渲染**：右侧只渲染当前选中分类的 Card，避免长滚动。切换分类不重置表单（Form initialValues 只在挂载时读取一次）。
-- **持久化**：settingsStore 使用 zustand persist 中间件写入 localStorage（key `w497-settings`，version 3）。CDP 字段变更时异步同步到磁盘文件 `%APPDATA%/W497/cdp-settings.json`，供后端 App.Startup 下次启动时读取。
-- 对应需求：FR-AUTO-05~08、FR-PID-01、FR-MOT-04、FR-CDP-*。
+- **持久化**：settingsStore 使用 zustand persist 中间件写入 localStorage（key `w497-settings`，version 5）。CDP / 温湿度计 / 压力扫描阀字段变更时异步同步到磁盘文件 `%APPDATA%/W497/cdp-settings.json`、`env-sensor-settings.json`、`p1604-settings.json`，供后端 App.Startup 下次启动时读取。
+- 对应需求：FR-AUTO-05~08、FR-PID-01、FR-MOT-04、FR-CDP-*、压力扫描阀 DAQ-P-1604。
 
 ### 4.7 压力校验仪页 `/calibrator`
 
@@ -396,6 +400,15 @@ HMP60/HMP110 Modbus RTU 温湿度计的连接配置、设备信息、实时读�
 - **单文件实现**：温湿度计为只读传感器（无 SelfTest / 清零等操作），不像 CDP 那样拆 5 个子组件，全部子组件内联在 `EnvSensorPage.tsx` 中保持紧凑。
 - **设计取舍**：温湿度计数据已在 Dashboard EnvPanel 一眼概览（P/T/RH/ΔP），但独立页面提供完整连接配置 + 设备信息 + 历史趋势，与 CDP `/calibrator` 对称。Dashboard EnvPanel 保留作为概览。
 - 对应需求：FR-ENV-01~05。
+
+### 4.9 压力扫描阀页面 `/pressure-scanner`
+
+DAQ-P-1604 压力扫描阀的连接设置、设备信息与 18 通道实时监控页面（CH1~CH16 压力 + CH17 大气压 + CH18 大气温度）。
+
+- **连接配置**：`PressureScannerConfigCard` 折叠区复用 `PressureScannerFormFields`，字段与 SettingsPage "压力扫描阀" 分类一致；支持 UDP 广播 `psi9000` 扫描发现设备、保存连接设置（重启生效）、立即连接真实设备与切换到模拟模式（`ConnectionService.P1604Connect / P1604Disconnect`）。
+- **数据来源**：`p1604Store` 通过 Wails `P1604Service` 读取 18 通道快照；支持运行时切换压力单位与全部 16 路零点校准（`h` 命令）。
+- **设备状态与数据来源标签**：从 `useDeviceStore.list` 按 `settings.p1604DeviceId` 查找，区分真实设备 / 模拟数据 / 未知来源。
+- 对应后端：`P1604Service`、`ConnectionService`、`p1604` 驱动包、`%APPDATA%/W497/p1604-settings.json`。
 
 ---
 

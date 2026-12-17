@@ -30,3 +30,6 @@ Thumbs.db
 npm-cache/
 .worktrees/
 .task/
+
+# 本地归档的 installer（不入库）
+apps/desktop-wails/releases/bin/

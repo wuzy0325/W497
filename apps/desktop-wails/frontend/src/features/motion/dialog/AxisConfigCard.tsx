@@ -18,7 +18,7 @@
 // 文件内提供 NumberField / SelectField / SwitchField 三个字段包装组件，
 // 统一处理 Col + Form.Item + 控件 的样板代码，保持卡片函数简洁。
 
-import { Col, Form, InputNumber, Row, Switch } from 'antd'
+import { Col, Form, Input, InputNumber, Row, Switch } from 'antd'
 import type { FormInstance } from 'antd'
 import type { AxisName } from '@/shared/types/motion'
 import {
@@ -195,6 +195,12 @@ export function AxisConfigCard(props: AxisConfigCardProps): JSX.Element {
           <Switch size="small" checkedChildren="启用" unCheckedChildren="禁用" />
         </Form.Item>
       </div>
+
+      {/* 隐藏的轴名字段：validateFields 只返回已注册 Form.Item 的字段，
+          若不注册 name，保存后 axes[].name 会丢失（后端收到空轴名无法连接） */}
+      <Form.Item name={['axes', axisIndex, 'name']} initialValue={axisName} hidden>
+        <Input />
+      </Form.Item>
 
       {/* 卡片主体：4 列网格字段区 */}
       <div style={{ padding: '10px 10px 0' }}>

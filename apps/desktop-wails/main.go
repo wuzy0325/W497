@@ -61,9 +61,11 @@ func main() {
 			application.NewService(app.MotionService),
 			// CDP 压力校验仪服务：暴露清零/取消清零/读取测量值等能力给前端
 			application.NewService(app.CDPService),
-			// 设置服务：前后端共享 CDP 配置（前端写文件 → 后端启动读取）
+			// 压力扫描阀（DAQ-P-1604）服务：暴露 18 通道快照/零点校准/单位切换/设备发现给前端
+			application.NewService(app.P1604Service),
+			// 设置服务：前后端共享 CDP / 温湿度计 / 压力扫描阀配置（前端写文件 → 后端启动读取）
 			application.NewService(app.SettingsService),
-			// 连接服务：运行时切换 CDP / 温湿度计真实/mock 驱动（无需重启应用）
+			// 连接服务：运行时切换 CDP / 温湿度计 / 压力扫描阀真实/mock 驱动（无需重启应用）
 			application.NewService(app.ConnectionService),
 		},
 		Assets: application.AssetOptions{

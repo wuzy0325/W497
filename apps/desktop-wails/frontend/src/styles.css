@@ -591,3 +591,10 @@ a {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ---------------------------- 7. 压力扫描阀 ------------------------------ */
+.pressure-scanner-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}

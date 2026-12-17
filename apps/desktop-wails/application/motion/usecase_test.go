@@ -186,6 +186,49 @@ func TestMotionManager_Connect_默认_状态聚合返回(t *testing.T) {
 	require.True(t, status[0].Connected, "Connect 后状态应为已连接")
 }
 
+// failingStatusController 是仅覆盖 Status 的 MotionController 测试替身：
+// 其余接口方法通过内嵌 nil 接口满足编译，测试中不会调用。
+type failingStatusController struct {
+	ports.MotionController
+	status ports.ControllerStatus
+	err    error
+}
+
+// Status 返回预设状态快照与错误，用于验证 StatusAll 的错误处理分支。
+func (f *failingStatusController) Status(ctx context.Context) (ports.ControllerStatus, error) {
+	return f.status, f.err
+}
+
+// TestMotionManager_StatusAll_控制器返回错误_保留轴快照并同步连接状态 验证：
+// 控制器断开后 Status 返回错误时，StatusAll 保留上次成功快照的轴数据，
+// 但 Connected 以控制器返回快照为准（不能沿用旧快照的 Connected=true）。
+func TestMotionManager_StatusAll_控制器返回错误_保留轴快照并同步连接状态(t *testing.T) {
+	mgr, _, _ := newTestManager(t, makeProfile("m1", false))
+
+	// 预置上次成功轮询快照：已连接且 X 轴位置 12.5。
+	mgr.lastSnapshot = []ports.ControllerStatus{{
+		ID:        "m1",
+		Name:      "测试-m1",
+		Type:      ports.ControllerTypeSimulated,
+		Connected: true,
+		Axes:      []ports.AxisStatus{{Name: ports.AxisX, Position: 12.5}},
+	}}
+	mgr.controllers["m1"] = &failingStatusController{
+		// 返回零值状态 + 错误（模拟 SimulatedController 故障注入路径），ID 为空也必须同步 Connected=false。
+		status: ports.ControllerStatus{Connected: false},
+		err:    errors.New("控制器未连接"),
+	}
+
+	got := mgr.StatusAll(context.Background())
+	require.Len(t, got, 1)
+	require.False(t, got[0].Connected, "控制器返回已断开时不应沿用旧快照的 Connected=true")
+	require.Equal(t, "m1", got[0].ID, "返回快照 ID 为空时应保留上次 ID")
+	require.Equal(t, "测试-m1", got[0].Name, "返回快照 ID 为空时应保留上次 Name")
+	require.Len(t, got[0].Axes, 1)
+	require.Equal(t, 12.5, got[0].Axes[0].Position, "应保留上次成功快照的轴数据")
+	require.Contains(t, got[0].LastError, "控制器未连接")
+}
+
 // TestMotionManager_MoveTo_已连接_位置更新成功 验证 Connect 后 MoveTo 调用成功，且位置已更新。
 func TestMotionManager_MoveTo_已连接_位置更新成功(t *testing.T) {
 	mgr, _, _ := newTestManager(t, makeProfile("m1", false))

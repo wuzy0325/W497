@@ -11,7 +11,7 @@ info:
   description: "风洞风速校准测试系统"
   copyright: "(c) 2026, W497"
   comments: "W497 Wind Tunnel Calibration System"
-  version: "0.1.0"
+  version: "0.2.4"
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)
   #                               # Should match the name of your .icon file without the extension
   #                               # If not set and Assets.car exists, defaults to "appicon"

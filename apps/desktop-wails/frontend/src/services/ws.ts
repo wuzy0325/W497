@@ -191,7 +191,9 @@ export function routeWSEnvelope(env: WSEnvelope): void {
     case 'metric.update': {
       const src = extractFields(env.data)
       applyFields(src, [
-        ['pressure', 'pressure'],
+        // 主仪表盘大气压只认压力扫描阀 CH1 换算的 env_pressure（Pa），
+        // 忽略 env_sensor / CDP 等设备推送的通用 pressure 字段，避免互相覆盖。
+        ['env_pressure', 'pressure'],
         ['temperature', 'temperature'],
         ['humidity', 'humidity'],
         ['dewpoint', 'dewpoint'],
@@ -217,6 +219,10 @@ export function routeWSEnvelope(env: WSEnvelope): void {
             type: d.type,
             status: d.status as DeviceStatus
           })
+        }
+        // 压力扫描阀是主仪表盘大气压的唯一来源；离线/异常时清除旧值，避免前端残留。
+        if (d.type === 'pressure_scanner' && d.status !== 'online') {
+          useMetricStore.getState().update({ pressure: undefined })
         }
       }
       break
